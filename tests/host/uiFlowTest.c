@@ -147,6 +147,21 @@ static const flow_t flows[] = {
 	  0, false },
 	{ "P25 trunked home: following a call", "dlmode:p25", "p25t:3,201", "screen=home shows=Following_TG_201", 0,
 	  false },
+	{ "P25 trunked home: P25T, not Phase 2", "dlmode:p25", "p25t:3,201", "screen=home shows=P25T hides=P25_P2", 0,
+	  false },
+#if CONFIG_P25_PHASE2
+	// Phase 2 (p25-trunking.md 10): the mode says "P25 P2" on a TDMA control channel and through a TDMA call; the
+	// talk line is the same as on Phase 1
+	{ "P25 Phase 2 home: following a call", "dlmode:p25", "p25t2:3,201",
+	  "screen=home shows=P25_P2 shows=Following_TG_201 hides=P25T", 0, false },
+	{ "P25 Phase 2 home: the control channel", "dlmode:p25", "p25t2:2",
+	  "screen=home shows=P25_P2 shows=Control_channel hides=P25T", 0, false },
+	{ "P25 Phase 2 home: finding the system says P25T", "dlmode:p25 p25t2:3,201", "p25t2:1",
+	  "screen=home shows=P25T hides=P25_P2", 0, false },
+	{ "P25 Phase 2 home: back on a Phase 1 control channel", "dlmode:p25 p25t2:3,201", "p25t:2",
+	  "screen=home shows=P25T hides=P25_P2", 0, false },
+	{ "P25 Phase 2 home: another channel's mode", "dlmode:p25 p25t2:3,201", "up", "hides=P25_P2", 1, false },
+#endif
 #endif
 #if CONFIG_CHANNEL_EDIT
 	// A channel saved from P25 (New from current): P25 and its NAC, no FM or DMR-only rows, talkaround automatic
@@ -1760,6 +1775,21 @@ static const flow_t flows_w2[] = {
 	  "screen=home shows=VC shows=851.5375", 0, false },
 	{ "Trunk P25 WaveX: the control channel held", W2_DARK "style:wavex dlmode:p25 p25t:2,0,851012500", "",
 	  "screen=home shows=851.0125 hides=VC", 0, false },
+#if CONFIG_P25_PHASE2
+	// The WaveX call card and a menu's strip name Phase 2 too
+	{ "Phase 2 WaveX: the call card", W2_DARK "style:wavex dlmode:p25 p25t2:3,201,851537500 p25rx:3101234,201", "",
+	  "screen=home shows=RECEIVING shows=\x81_P25_P2 shows=ID_3101234 shows=TG_201", 0, false },
+	{ "Phase 2 Modern: the protocol line", W2_DARK "style:modern w2opt:2 dlmode:p25 p25ch:293,65001 p25t2:3,65001,851537500", "wait:300",
+	  "shows=P25_P2_TG_65001_NAC_293", 0, false },
+	{ "Phase 2 Tactical menus: the strip", W2_DARK "style:tactical dlmode:p25 p25t2:3,201,851537500", "ok",
+	  "screen=hub shows=P25_P2 shows=SITE shows=BAT", 1, false },
+	{ "Phase 2 Tactical menus: SITE beside a full battery", W2_DARK "battery:100 style:tactical dlmode:p25 p25t2:3,201,851537500",
+	  "ok", "screen=hub shows=P25_P2 shows=SITE shows=BAT_100%", 1, false },
+	{ "Phase 2 Standard Home: SITE beside a full battery", W2_DARK "battery:100 dlmode:p25 p25t2:3,201,851537500", "",
+	  "screen=home shows=P25_P2 shows=SITE shows=100%", 0, false },
+	{ "Phase 2 WaveX: the mode chip beside a four-digit channel", W2_DARK "style:wavex dlmode:p25 p25t2:3,201,851537500 chnumber:3999 wait:300",
+	  "", "screen=home shows=CH_3999 shows=SQ_5 shows=P25_P2", 0, false },
+#endif
 	{ "NAC F7E: shown until a call is heard", W2_DARK "dlmode:p25 p25ch:F7E,1 wait:300", "", "screen=home shows=NAC_F7E", 0,
 	  false },
 	{ "NAC F7E: the call's NAC while heard", W2_DARK "dlmode:p25 p25ch:F7E,1", "p25rx:3101234,7",
@@ -2611,6 +2641,71 @@ static int check_name_is_id(void)
 }
 
 
+#if CONFIG_P25_PHASE2
+// "P25 P2" on Home (docs/spec/p25-trunking.md 10) in every display style, theme and display class, on the control
+// channel, following a call and with its caller, plain, large text, locked with GPS on, and scanning: the mode is
+// there exactly while Phase 2 is, and the longer word takes nothing the Phase 1 screen shows (SITE, the frequency) and
+// causes no layout problem it doesn't have
+static void phase2_home_checks(void)
+{
+	static const char *const styles[] = {
+		"standard",
+#if CONFIG_W2_STYLES
+		"tactical", "modern", "wavex",
+#endif
+	};
+	static const char *const themes[] = { "dark", "light", "high_contrast" };
+	static const char *const extras[] = {
+		"", "ok 7 2 down down down down down ok long:back ", "autolock:0 long:quick ", "gpson ",
+	};
+	static const struct { const char *state, *more; } states[] = {
+		{ "2,0,851012500", "" }, { "3,65001,851537500", "" }, { "3,65001,851537500", " p25rx:16777215,65001" },
+	};
+	static const char *const keeps[] = {
+		"expect:shows=SITE", "expect:shows=VC", "expect:shows=851.5375", "expect:shows=851.0125", "expect:shows=NAC",
+		"expect:shows=TG_65001", "expect:shows=16777215", "expect:shows=Control_channel",
+	};
+	int ran = 0;
+	for (int g = 0; g < sim_geom_count; g++) {
+		const char *gn = sim_geoms[g].name;
+		bool dm32 = strcmp(gn, "240x320i10x5") == 0;
+		for (size_t c = 0; c < (sizeof styles / sizeof styles[0]) * 3 * 4 * 3; c++) {
+			const char *style = styles[c / 36], *theme = themes[c / 12 % 3], *extra = extras[c / 3 % 4];
+			if (c / 36 > 0 && !dm32)
+				continue;	// the styles are the tall color panel's
+			char err[300], script[300], found[2][8][160];
+			int n[2];
+			unsigned kept[2] = { 0, 0 };
+			for (int p2 = 0; p2 < 2; p2++) {
+				sim_reset(&sim_geoms[g], SIM_MAP_K);
+				snprintf(script, sizeof script, "theme:%s style:%s %sdlmode:p25 p25t%s:%s%s wait:100 expect:screen=home "
+					"expect:%s=P25_P2", theme, style, extra, p2 ? "2" : "", states[c % 3].state,
+					states[c % 3].more, p2 ? "shows" : "hides");
+				ran++;
+				if (!sim_run(script, err, sizeof err)) {
+					printf("FAIL Phase 2 Home [%s] %s: %s\n", gn, script, err);
+					fails++;
+				}
+				n[p2] = sim_layout_issues(found[p2], 8);
+				for (unsigned k = 0; k < sizeof keeps / sizeof keeps[0]; k++)
+					kept[p2] |= (sim_run(keeps[k], err, sizeof err) ? 1u : 0u) << k;
+			}
+			if (dm32 && (kept[0] & ~kept[1]) != 0) {	// the radio with Phase 2
+				printf("FAIL Phase 2 Home [%s] %s: a text of the Phase 1 screen is gone (mask %x)\n", gn, script,
+				       kept[0] & ~kept[1]);
+				fails++;
+			}
+			if (n[1] > n[0]) {
+				printf("FAIL Phase 2 Home layout [%s] %s: %d problems, Phase 1 has %d: %s\n", gn, script, n[1], n[0],
+				       found[1][0]);
+				fails++;
+			}
+		}
+	}
+	printf("# %d Phase 1 and Phase 2 Home screens checked\n", ran);
+}
+#endif
+
 int main(void)
 {
 	if (check_name_is_id() != 0)
@@ -2659,6 +2754,9 @@ int main(void)
 #endif
 	title_row_checks();
 	home_options_checks();
+#if CONFIG_P25_PHASE2
+	phase2_home_checks();
+#endif
 #if CONFIG_DMR_REPLAY
 	replay_key_checks();
 #endif

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // HR_C7000 air interface provider and receive tap (drivers/modem/hrc7000/hrc7000_air.c; docs/spec/modem-hrc7000.md 10)
 // on plain arrays standing in for the modem registers and buffers, with a stub soft modem that records what it is fed:
 // the copy set-up and its undoing, every sample once and in order from the interrupt to the tap and the soft modem,
@@ -145,11 +146,11 @@ static int count_ev(uint8_t kind)
 static uint16_t gen;	// the next sample value (15 bits)
 static uint8_t next_sw = 1;
 
-// The copy fills a half and raises system interrupt bit 14
-static void copy_half(void)
+// The ADC fills a half at completed_us; the CPU may service its interrupt later.
+static void copy_half_at(uint32_t completed_us, uint32_t latency_us, bool interrupt)
 {
-	now += 32000;
-	uint32_t t0 = now - (HALF - 1u) * 125u;
+	now = completed_us + latency_us;
+	uint32_t t0 = completed_us - (HALF - 1u) * 125u;
 	uint32_t base = C7_FM_RX_AUDIO + (next_sw - 1u) * HALF * 2u;
 	for (uint32_t i = 0; i < HALF; i++) {
 		uint16_t v = gen;
@@ -161,9 +162,13 @@ static void copy_half(void)
 	REG(C7_FM_ADDR_SW) = next_sw;
 	next_sw = next_sw == 1 ? 2 : 1;
 	REG(C7_SYS_INTERP_LIST) = C7_SYS_FM_RX;
-	hrc7000_air_isr_sys(A);
+	if (interrupt) {
+		hrc7000_air_isr_sys(A);
+	}
 	REG(C7_SYS_INTERP_LIST) = 0;
 }
+
+static void copy_half(void) { copy_half_at(now + 32000u, 0, true); }
 
 static void phy_rdy(void)
 {
@@ -377,6 +382,143 @@ static void test_tap(void)
 	CHECK((REG(C7_AUDIO_CONTROL) & C7_AUDIO_FM_PLAY) == 0);	// the board's DMR entry sets its own audio paths
 	copy_half();
 	CHECK(hrc7000_air_tap_read(A, out, 600) == 0);
+}
+
+// The Phase 2 consumer restarts if the next block is more than one sample from its
+// expected time. Interrupt latency must not turn continuous ADC samples into gaps.
+static void test_tap_interrupt_jitter(void)
+{
+	static const uint16_t latency[] = { 0, 250, 1000, 500, 0, 750 };
+	for (unsigned wrap = 0; wrap < 2; wrap++) {
+		setup();
+		now = wrap ? UINT32_MAX - 40000u : 1000000u;
+		CHECK(hrc7000_air_tap_start(A));
+		uint32_t completed = now, expected = 0;
+		unsigned discontinuities = 0;
+		bool have_time = false, bounded = true, ordered = true;
+		uint16_t want = 0;
+		int16_t out[64];
+		for (unsigned half = 0; half < 48; half++) {
+			completed += 32000u;
+			copy_half_at(completed, latency[half % (sizeof latency / sizeof latency[0])], true);
+			for (unsigned block = 0; block < HALF / 64u; block++) {
+				uint32_t stamp = hrc7000_air_tap_time(A);
+				uint16_t n = hrc7000_air_tap_read(A, out, 64);
+				CHECK(n == 64);
+				int32_t delta = (int32_t)(stamp - expected);
+				if (have_time && (delta < -125 || delta > 125)) {
+					discontinuities++;
+				}
+				have_time = true;
+				expected = stamp + n * 125u;
+				int32_t error = (int32_t)(stamp - sample_t[(uint16_t)out[0]]);
+				bounded &= error >= -(int32_t)HRC7000_AIR_TIME_US && error <= (int32_t)HRC7000_AIR_TIME_US;
+				for (uint16_t i = 0; i < n; i++) {
+					ordered &= out[i] == (int16_t)want++;
+				}
+			}
+		}
+		CHECK(discontinuities == 0 && bounded && ordered);
+		CHECK(A->st.overruns == 0 && A->st.halves == 48);
+		hrc7000_air_tap_stop(A);
+	}
+}
+
+static void test_tap_sample_gaps(void)
+{
+	setup();
+	CHECK(hrc7000_air_tap_start(A));
+	uint32_t completed = now + 32000u;
+	copy_half_at(completed, 250, true);
+	int16_t out[2 * HALF];
+	uint32_t stamp = hrc7000_air_tap_time(A);
+	CHECK(hrc7000_air_tap_read(A, out, HALF) == HALF);
+	uint32_t expected = stamp + HALF * 125u;
+
+	// A lost interrupt still overwrites the hardware half. Never bridge that loss,
+	// including two missed interrupts, when the half selector alternates as usual.
+	for (unsigned missed = 1; missed <= 2; missed++) {
+		for (unsigned i = 0; i < missed; i++) {
+			completed += 32000u;
+			copy_half_at(completed, 0, false);
+		}
+		completed += 32000u;
+		copy_half_at(completed, 1000, true);
+		stamp = hrc7000_air_tap_time(A);
+		CHECK(hrc7000_air_tap_read(A, out, HALF) == HALF);
+		CHECK((int32_t)(stamp - expected) > 125);
+		CHECK(stamp == sample_t[(uint16_t)out[0]] + 1000u);
+		expected = stamp + HALF * 125u;
+	}
+
+	// A full software ring drops a whole half. The first surviving sample after
+	// it must still carry the gap rather than the previous sample count's time.
+	for (unsigned i = 0; i < 3; i++) {
+		completed += 32000u;
+		copy_half_at(completed, 500, true);
+	}
+	CHECK(A->st.overruns == 1);
+	stamp = hrc7000_air_tap_time(A);
+	CHECK(hrc7000_air_tap_read(A, out, 2 * HALF) == 2 * HALF);
+	expected = stamp + 2 * HALF * 125u;
+	completed += 32000u;
+	copy_half_at(completed, 250, true);
+	stamp = hrc7000_air_tap_time(A);
+	CHECK(hrc7000_air_tap_read(A, out, HALF) == HALF);
+	CHECK((int32_t)(stamp - expected) > 125);
+	CHECK(stamp == sample_t[(uint16_t)out[0]] + 250u);
+	hrc7000_air_tap_stop(A);
+}
+
+static void test_tap_gap_boundary(void)
+{
+	setup();
+	CHECK(hrc7000_air_tap_start(A));
+	int16_t out[2 * HALF];
+	copy_half();
+	copy_half();
+	copy_half();	// full ring: this half is lost
+	CHECK(A->st.overruns == 1);
+	CHECK(hrc7000_air_tap_read(A, out, HALF) == HALF);
+	copy_half();	// one old half and one new half, with a gap between them
+	uint32_t stamp = hrc7000_air_tap_time(A);
+	uint16_t n = hrc7000_air_tap_read(A, out, 2 * HALF);
+	CHECK(n == HALF);	// one timestamp must never describe samples across a gap
+	uint32_t expected = stamp + n * 125u;
+	stamp = hrc7000_air_tap_time(A);
+	CHECK(hrc7000_air_tap_read(A, out, 2 * HALF) == HALF);
+	CHECK((int32_t)(stamp - expected) == (int32_t)(HALF * 125u));
+
+	// An invalid completed-half selector is also a capture discontinuity.
+	REG(C7_FM_ADDR_SW) = 0;
+	REG(C7_SYS_INTERP_LIST) = C7_SYS_FM_RX;
+	hrc7000_air_isr_sys(A);
+	REG(C7_SYS_INTERP_LIST) = 0;
+	CHECK(A->st.no_half == 1 && A->gap);
+	hrc7000_air_tap_stop(A);
+}
+
+static void test_tap_capture_restart(void)
+{
+	setup();
+	CHECK(hrc7000_air_tap_start(A));
+	uint32_t completed = now + 32000u;
+	copy_half_at(completed, 250, true);
+	int16_t out[HALF];
+	uint32_t stamp = hrc7000_air_tap_time(A);
+	CHECK(hrc7000_air_tap_read(A, out, HALF) == HALF);
+	uint32_t expected = stamp + HALF * 125u;
+
+	// A stalled copy's watchdog restarts the sample clock at the new capture.
+	now += 201000u;
+	hrc7000_air_poll(A);
+	CHECK(A->st.copy_restarts == 1);
+	copy_half();
+	stamp = hrc7000_air_tap_time(A);
+	CHECK(hrc7000_air_tap_read(A, out, HALF) == HALF);
+	CHECK((int32_t)(stamp - expected) > 125);
+	CHECK(stamp == sample_t[(uint16_t)out[0]]);
+	hrc7000_air_tap_stop(A);
 }
 
 static void test_rx_session(void)
@@ -872,6 +1014,10 @@ int main(void)
 {
 	test_pure();
 	test_tap();
+	test_tap_interrupt_jitter();
+	test_tap_sample_gaps();
+	test_tap_gap_boundary();
+	test_tap_capture_restart();
 	test_rx_session();
 	test_tx();
 	test_underrun_and_end();

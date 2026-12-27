@@ -23,6 +23,10 @@
 #if CONFIG_P25_TRUNK
 #include "hal_time.h"
 #include "p25/p25_follow.h"
+#if CONFIG_P25_PHASE2
+#include "p25p2/p2_pcm.h"
+#include "dmr/ambe/ambeVoice.h"
+#endif
 
 // A trunked channel's follower (docs/spec/p25-trunking.md 7) and what it runs on. The provider's task hands it units
 // and calls, the radio task ticks it and carries out its retunes; the two never run it at once (enter_* below)
@@ -78,8 +82,10 @@ typedef struct {
 #ifdef HAL_VOCODER_LEND_BYTES
 // The platform's DMR vocoder lends its memory while P25 runs (hal_vocoder_t.lend): no copy here
 _Static_assert(sizeof(p25_mem_t) <= HAL_VOCODER_LEND_BYTES, "P25 does not fit the memory the vocoder lends");
-#else
-static p25_mem_t own_mem;
+#endif
+#if CONFIG_P25_PHASE2 || !defined(HAL_VOCODER_LEND_BYTES)
+// A trunked channel that can follow Phase 2 calls keeps its own: the DMR vocoder decodes those, so it lends nothing
+_Alignas(8) static p25_mem_t own_mem;
 #endif
 
 #if CONFIG_IMBE
@@ -292,8 +298,14 @@ bool radio_p25_take(channel_t *ch)
 	return true;
 }
 
-static p25_mem_t *mem_get(void)
+static p25_mem_t *mem_get(bool tdma)
 {
+#if CONFIG_P25_PHASE2
+	if (tdma)
+		return &own_mem;
+#else
+	(void)tdma;
+#endif
 #ifdef HAL_VOCODER_LEND_BYTES
 	size_t len = 0;
 	void *m = board.vocoder != NULL && board.vocoder->lend != NULL ? board.vocoder->lend(&len) : NULL;
@@ -444,15 +456,35 @@ static void trunk_params(p25_trunk_t *t, const p25_trunk_cfg_t *l, bool tx, uint
 	cfg->trunk = true;
 }
 
+#if CONFIG_P25_PHASE2
+#include "phase2_radio.inc"
+static bool engine_down;	// the Phase 1 engine did not open after a Phase 2 stretch: trunk_service tries again
+
+// The last retune asked goes to a Phase 2 control or voice channel
+static bool trunk_wants_tdma(const p25_trunk_t *t)
+{
+	return t->what == P25_FOLLOW_TUNE_LCCH || (t->what == P25_FOLLOW_TUNE_GROUP && t->f.view.voice_tdma);
+}
+
+// Phase 2 has the receiver, or the Phase 1 engine is not back from it yet: there is nothing to transmit with
+static bool phase2_holds(void) { return phase2.active || engine_down; }
+#endif
+
 // Radio task: a retune the follower asked is carried out (the receiver, the engine's squelch for a group call, the
 // engine told), then the follower is told and ticked. From begin and every tick
 static void trunk_service(p25_mem_t *m)
 {
 	static const subtone_t no_tone = { TONE_NONE, 0 };
 	p25_trunk_t *t = &m->trunk;
-	uint32_t now = hal_millis();
 
-	if (t->done != t->want) {
+	bool go = t->done != t->want;
+#if CONFIG_P25_PHASE2
+	// A retune to Phase 2 closes the engine: not under a burst on the air (the grant came as it was keyed), whose end
+	// would then never be reported and the transmitter never switched off. It lasts one block
+	if (go && !phase2.active && trunk_wants_tdma(t) && p25_engine_tx_state(&m->eng) != AIR_TX_IDLE)
+		return;
+#endif
+	if (go) {
 		uint8_t want = t->want;
 
 		__atomic_signal_fence(__ATOMIC_SEQ_CST);
@@ -461,19 +493,61 @@ static void trunk_service(p25_mem_t *m)
 
 		c.rx_tgid = t->what == P25_FOLLOW_TUNE_GROUP || t->what == P25_FOLLOW_TUNE_TALK ? (uint16_t)t->id : 0u;
 		t->done = want;
+#if CONFIG_P25_PHASE2
+		bool was_tdma = phase2.active;
+		bool control_tdma = t->what == P25_FOLLOW_TUNE_LCCH;
+		bool want_tdma = trunk_wants_tdma(t);
+		phase2_stop();
+		if (want_tdma && !was_tdma) {
+			p25_engine_retuned(&m->eng);	// a call in hand ends: closing alone leaves the view receiving it
+			p25_engine_end(&m->eng);
+#if CONFIG_IMBE
+			p25VoiceEnd();
+#endif
+		}
+#endif
 		// A frequency the radio can't receive stays untuned: the follower hears nothing there and moves on
-		if (hz != 0 && board_in_band(hz, false) && !radio_listen_band(hz)) {
+		bool tuned = hz != 0 && board_in_band(hz, false) && !radio_listen_band(hz);
+		if (tuned) {
 			board.radio->rx(hz, RADIO_BW_12K5, &no_tone);
 		} else {
 			stats.trunk_untuned++;
 		}
 		stats.trunk_retunes++;
-		p25_engine_set(&m->eng, &c);
-		p25_engine_retuned(&m->eng);
+#if CONFIG_P25_PHASE2
+		if (want_tdma) {
+			if (tuned)
+				phase2_start(&t->f, control_tdma);
+			else
+				phase2.active = true;	// nothing to hear: the follower's timer moves on
+		} else if (was_tdma) {
+			p25_engine_hooks_t hooks = m->eng.hooks;
+#if CONFIG_IMBE
+			p25VoiceBegin(&m->voice, P25_VOICE_PRIME);
+#endif
+			// The modem can still be busy on this turn: tried again below until it opens
+			engine_down = !p25_engine_begin(&m->eng, board.air, &c, &hooks, NULL);
+			memset(&call_base, 0, sizeof call_base);
+			memset(&air_base, 0, sizeof air_base);
+			rx_calls_base = tx_calls_base = filler_base = 0;
+		} else
+#endif
+		{
+			p25_engine_set(&m->eng, &c);
+			p25_engine_retuned(&m->eng);
+		}
 		t->owed = true;
 	}
+#if CONFIG_P25_PHASE2
+	else if (engine_down && !phase2.active) {
+		p25_engine_cfg_t c = m->eng.cfg;
+		p25_engine_hooks_t hooks = m->eng.hooks;
+		engine_down = !p25_engine_begin(&m->eng, board.air, &c, &hooks, NULL);
+	}
+#endif
 	if (!enter(&t->in_radio, &t->in_prov))
 		return;
+	uint32_t now = hal_millis();
 	if (t->owed) {
 		t->owed = false;
 		p25_follow_retuned(&t->f, now);
@@ -497,6 +571,20 @@ static void trunk_service(p25_mem_t *m)
 	tview.seq++;
 }
 
+#if CONFIG_P25_PHASE2
+// Radio task, before trunk_service: what the tap holds, decoded. Its messages and frames refresh the follower's timers
+// before it is ticked. Kept out of trunk_service, which radio_p25_begin calls from deep in the scan's stack
+static __attribute__((noinline)) void phase2_service(p25_mem_t *m)
+{
+	p25_trunk_t *t = &m->trunk;
+
+	if (!phase2.active || t->done != t->want || t->owed || !enter(&t->in_radio, &t->in_prov))
+		return;
+	phase2_poll();
+	leave(&t->in_radio);
+}
+#endif
+
 void radio_p25_trunk_view(radio_p25_trunk_view_t *out)
 {
 	uint8_t seq;
@@ -512,14 +600,20 @@ void radio_p25_trunk_view(radio_p25_trunk_view_t *out)
 	out->retunes = stats.trunk_retunes;
 	out->untuned = stats.trunk_untuned;
 	out->skips = stats.trunk_skips;
-	out->tx = trunk && ttx;
+	out->tx = trunk && ttx && !out->v.cc_tdma;
 	out->bursts = stats.trunk_bursts;
 	out->burst_refused = stats.trunk_burst_refused;
 }
 
 bool radio_p25_trunk_tx(void)
 {
-	return radio_p25_trunked() && ttx;
+	if (!radio_p25_trunked() || !ttx)
+		return false;
+#if CONFIG_P25_PHASE2
+	if (phase2_holds())	// Phase 2 is only listened to
+		return false;
+#endif
+	return !tview.v.cc_tdma;
 }
 
 uint8_t radio_p25_trunk_ptt(bool down)
@@ -615,6 +709,13 @@ bool radio_p25_trunk_burst_start(void)
 	t = &mem->trunk;
 	want = t->burst_want;
 	__atomic_signal_fence(__ATOMIC_SEQ_CST);
+#if CONFIG_P25_PHASE2
+	if (phase2_holds()) {	// asked on the control channel just left: the follower sends it again if it still wants it
+		t->burst_done = want;
+		stats.trunk_burst_refused++;
+		return false;
+	}
+#endif
 	trunk_tx_nac(mem);
 	bool ok = p25_engine_tx_burst(&mem->eng, t->burst);
 	t->burst_done = want;
@@ -674,7 +775,13 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 
 	radio_p25_end();
 	stats.begins++;
-	mem = mem_get();
+	bool tdma = false;
+#if CONFIG_P25_PHASE2
+	const hal_baseband_t *bb = board.baseband;
+	tdma = ch->kind == CODEPLUG_KIND_P25_TRUNK && bb != NULL && bb->rx_start != NULL && bb->rx_read != NULL && bb->rx_stop != NULL &&
+	       bb->rx_time_us != NULL && bb->rx_channels == 1 && bb->rx_rate_hz == 8000;
+#endif
+	mem = mem_get(tdma);
 	if (mem == NULL || board.air == NULL || p25_engine_fit(board.air) == 0) {
 		mem = NULL;
 		stats.begin_fails++;
@@ -694,6 +801,7 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id)
 			return false;
 		}
 		trunk_params(&mem->trunk, &mem->load, !ch->rx_only, ch->listen_list, &cfg);
+		mem->trunk.cfg.tdma_rx = mem->trunk.cfg.tdma_cc = tdma;
 		ttx = (mem->trunk.cfg.flags & P25_FOLLOW_TX) != 0;
 	} else
 #endif
@@ -786,6 +894,10 @@ void radio_p25_end(void)
 	if (mem == NULL) {
 		return;
 	}
+#if CONFIG_P25_PHASE2
+	phase2_stop();
+	engine_down = false;
+#endif
 	p25_engine_end(&mem->eng);	// the provider calls nothing after its close
 	p25_engine_view(&mem->eng, &ev);
 	count(&ev);
@@ -811,6 +923,14 @@ bool radio_p25_running(void)
 
 void radio_p25_retuned(void)
 {
+#if CONFIG_P25_PHASE2
+	if (mem != NULL && phase2.active) {
+		phase2_mute();		// the tap's receiver starts over; the Phase 1 engine is closed
+		p2_pcm_reset(&phase2.pcm);
+		phase2.have_time = false;
+		return;
+	}
+#endif
 	if (mem != NULL) {
 		p25_engine_retuned(&mem->eng);
 	}
@@ -860,14 +980,21 @@ bool radio_p25_poll(radio_p25_view_t *v)
 		n.trunk = RADIO_P25_TRUNK_OFF;
 		n.heard_nac = P25_NAC_ANY;	// the next channel's NAC is its own
 		n.tuned_hz = 0;
+#if CONFIG_P25_PHASE2
+		n.phase2 = false;
+#endif
 		settings_view(&n);
 		bool changed = memcmp(&n, v, sizeof(n)) != 0;
 		*v = n;
 		return changed;
 	}
 #if CONFIG_P25_TRUNK
-	if (trunk)
+	if (trunk) {
+#if CONFIG_P25_PHASE2
+		phase2_service(mem);
+#endif
 		trunk_service(mem);
+	}
 #endif
 #if CONFIG_IMBE
 	p25VoicePoll();
@@ -899,7 +1026,27 @@ bool radio_p25_poll(radio_p25_view_t *v)
 #if CONFIG_P25_TRUNK
 	if (trunk) {
 		n.trunk = tview.v.state;
-		if (ttx)
+#if CONFIG_P25_PHASE2
+		n.phase2 = (n.trunk == RADIO_P25_TRUNK_CONTROL && tview.v.cc_tdma) ||
+			   (n.trunk == RADIO_P25_TRUNK_VOICE && tview.v.voice_tdma);
+		if (phase2.active) {
+			// The Phase 1 engine is closed: its last call's encryption, kind and caller are not this channel's
+			n.flags &= (uint8_t)~(RADIO_P25_RX | RADIO_P25_PLAYED | RADIO_P25_ENC | RADIO_P25_LATE | RADIO_P25_UNIT);
+			n.enc_alg = 0;
+			if (n.trunk == RADIO_P25_TRUNK_VOICE) {
+				n.nac = tview.v.nac;
+				n.src = phase2.source != 0 ? phase2.source : tview.v.src;
+				n.dst = tview.v.tg;
+			}
+			if (phase2.playing) {
+				n.flags |= RADIO_P25_RX | RADIO_P25_PLAYED;
+			} else if (phase2.enc) {	// held, muted: shown as a Phase 1 one is
+				n.flags |= RADIO_P25_RX | RADIO_P25_ENC;
+				n.enc_alg = phase2.alg;
+			}
+		}
+#endif
+		if (ttx && !tview.v.cc_tdma)	// a Phase 2 control channel is only listened to
 			n.flags |= RADIO_P25_TRUNK_TX;
 		n.treg = tview.v.reg;
 		n.treq = tview.v.req;
@@ -975,6 +1122,10 @@ bool radio_p25_tx_prepare(void)
 #if CONFIG_P25_TRUNK
 	// On a trunked channel only on the voice channel granted to us
 	if (trunk) {
+#if CONFIG_P25_PHASE2
+		if (phase2_holds())
+			return false;
+#endif
 		if (tview.v.req != P25_REQ_TALK) {
 			return false;
 		}

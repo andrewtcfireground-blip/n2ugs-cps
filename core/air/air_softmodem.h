@@ -46,6 +46,7 @@ typedef struct {
 	bool locked;				// a sync set the timing and levels not long ago: the averages hold
 	int16_t in[2 * AIR_SOFTMODEM_TAPS];	// the newest input samples, each written twice, TAPS apart: the last TAPS
 	uint8_t in_at;				// are always one run, in[in_at + 1] the oldest
+	int8_t eq_prev;			// postcursor cancellation, Q7 (in alignment padding)
 	uint16_t step, den;			// input samples per filtered sample, as a fraction
 	uint16_t pos;				// the next filtered sample's place between two input samples, in 1/den
 	uint16_t ph_r;				// pos x phases / den, kept without a divide: its remainder ...
@@ -67,6 +68,7 @@ typedef struct {
 	uint16_t gate_mask[AIR_SYNCS_MAX];	// ... and which bits are steps of four levels or more (0: no gate)
 	uint8_t valid;				// bit i: pattern i can be fitted (its length, more than one level)
 	// The sync search: the best fit so far of the peak being climbed
+	int8_t eq_next;			// precursor cancellation, Q7
 	uint16_t cand_q, cand_prev_q, last_q;	// fit errors (0xFFFF none): the candidate's, the sample's before it
 	int16_t cand_lvl, cand_off;		// x 256
 	uint8_t cand_sync;
@@ -74,7 +76,7 @@ typedef struct {
 	// Symbols out
 	uint8_t due;				// how far back in the line the next symbol's center is, in samples
 	int8_t sub;				// ... and the rest of it, in 1/16 sample (positive: later)
-	uint16_t scale;				// line units to soft values, x 256 (from the last sync's level)
+	int16_t scale;				// signed line-to-soft scale, x 256 (P25 may have inverted polarity)
 	int16_t off;				// the last sync's offset, line units x 256
 	uint16_t since_sync;			// symbols since a sync set the timing (saturates)
 	uint8_t sync_wait;			// symbols until a found sync's first one goes out, + 1; 0 none

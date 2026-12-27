@@ -147,6 +147,10 @@
 #ifndef CONFIG_DEBUGLINK
 #define CONFIG_DEBUGLINK		CONFIG_HOSTLINK
 #endif
+// The changed rows of the screen over the debug link (core/debuglink/dl_mirror.c, after EasyDV by OE4JHW)
+#ifndef CONFIG_SCREEN_MIRROR
+#define CONFIG_SCREEN_MIRROR		0
+#endif
 #ifndef CONFIG_TASK_STACKS
 #define CONFIG_TASK_STACKS		CONFIG_DEBUGLINK
 #endif
@@ -412,6 +416,10 @@
 #ifndef CONFIG_P25_TRUNK
 #define CONFIG_P25_TRUNK		0
 #endif
+// P25 Phase 2 (TDMA) heard on trunked channels, receive only (core/p25p2, core/radio/phase2_radio.inc)
+#ifndef CONFIG_P25_PHASE2
+#define CONFIG_P25_PHASE2		0
+#endif
 #ifndef CONFIG_AIR_RAW
 #define CONFIG_AIR_RAW			0
 #endif
@@ -560,6 +568,9 @@
 #if CONFIG_TASK_STACKS && !CONFIG_DEBUGLINK
 #error "CONFIG_TASK_STACKS needs CONFIG_DEBUGLINK"
 #endif
+#if CONFIG_SCREEN_MIRROR && !CONFIG_DEBUGLINK
+#error "CONFIG_SCREEN_MIRROR needs CONFIG_DEBUGLINK"
+#endif
 #if CONFIG_CPS_OPENFW && !CONFIG_HOSTLINK
 #error "CONFIG_CPS_OPENFW needs CONFIG_HOSTLINK"
 #endif
@@ -655,6 +666,9 @@
 #endif
 #if CONFIG_P25_TRUNK && !CONFIG_P25
 #error "CONFIG_P25_TRUNK needs CONFIG_P25"
+#endif
+#if CONFIG_P25_PHASE2 && !CONFIG_P25_TRUNK
+#error "CONFIG_P25_PHASE2 needs CONFIG_P25_TRUNK"
 #endif
 #if CONFIG_NXDN && !CONFIG_DMR
 #error "CONFIG_NXDN needs CONFIG_DMR (its voice is the DMR vocoder's)"

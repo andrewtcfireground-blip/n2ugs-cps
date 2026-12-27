@@ -110,6 +110,9 @@ CORE_DIRS += core/crypto
 endif
 ifeq ($(CONFIG_P25),y)
 CORE_DIRS += core/p25
+ifeq ($(CONFIG_P25_PHASE2),y)
+CORE_DIRS += core/p25p2
+endif
 endif
 ifeq ($(CONFIG_NXDN),y)
 CORE_DIRS += core/nxdn

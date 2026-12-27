@@ -378,6 +378,9 @@ static struct {
 	uint16_t grant_tg, grant_ch;	// a group voice grant sent, 0: none
 	bool grant_enc;
 	bool iden2;			// identifier 2 (out of the radio's bands) sent too
+	uint16_t sysid;			// 0: TS_SYSID
+	uint16_t req_ch;		// what a voice request is granted, 0: 0x100A
+	bool grant_at_key;		// a grant comes in as board.air is keyed (test_p25_tdma_tx_race)
 	uint32_t units, rot;
 	uint8_t unit[P25_UNIT_BYTES_MAX];
 	uint16_t unit_syms, unit_at;
@@ -504,8 +507,20 @@ static uint32_t air_fit(uint8_t i, const air_profile_t *pr)
 	}
 	return pr->sym_rate == 4800 ? AIR_FIT_RX | AIR_FIT_TX | AIR_FIT_SOFT : pr->sym_rate == 2400 ? air_fit2400[i] : 0;
 }
+#if CONFIG_P25_PHASE2
+static bool p2_test_receiving;		// the receive tap (test_tdma_receive.inc) holds the modem
+static unsigned p2_test_open_fails;	// board.air's next opens that fail
+static unsigned p2_test_opens_failed;
+#endif
 static bool air_open(uint8_t i, air_event_cb_t cb, void *ctx)
 {
+#if CONFIG_P25_PHASE2
+	if (i == 0 && (p2_test_receiving || p2_test_open_fails != 0)) {
+		p2_test_open_fails -= p2_test_open_fails != 0;
+		p2_test_opens_failed++;
+		return false;
+	}
+#endif
 #if CONFIG_APRS_RX && CONFIG_P25 && CONFIG_NXDN && CONFIG_YSF
 	if (i == 0 && fm_capture)
 		return false;	// the HR_C7000 provider and the FM tap share the copy interrupt
@@ -529,6 +544,21 @@ static bool air_begin(uint8_t i)
 	// Model an audio clock handoff that invalidates a stream opened before the TX PHY.
 	if (i == 0 && air_clock_handoff)
 		aud.started = false;
+#endif
+#if CONFIG_P25_TRUNK
+	if (i == 0 && site.grant_at_key) {
+		site.grant_at_key = false;
+		site.grant_tg = 1234;
+		site.grant_ch = 0x3014;
+		for (int k = 0; k < 6; k++) {	// what the receiver had taken when the transmitter came on
+			uint8_t syms[AIR_CHUNK / 4];
+			site_chunk(syms);
+			site.on = false;	// (past air_deliver's filter)
+			air_deliver(&fair[0], syms, AIR_CHUNK);
+			site.on = true;
+		}
+		site.grant_tg = 0;
+	}
 #endif
 	fair[i].on = true;
 	fair[i].started = false;
@@ -572,6 +602,12 @@ static bool far_on_air(void) { return false; }
 static uint8_t replay_storage[AMBE_REPLAY_BYTES];
 #endif
 
+#if CONFIG_P25_PHASE2
+#define P2_TEST_TAP
+#include "test_tdma_receive.inc"
+#undef P2_TEST_TAP
+#endif
+
 const board_t board = {
 	.name = "fake",
 	.hwopts = fake_hwopts,
@@ -605,6 +641,9 @@ const board_t board = {
 #endif
 #if CONFIG_AIR
 	.air = &fake_air0,
+#if CONFIG_P25_PHASE2
+	.baseband = &p2_test_tap,
+#endif
 #endif
 	.flash = &sim_flash,		// no map until test_factory_reset: RAM only, as on a radio without one
 };
@@ -4244,7 +4283,15 @@ static void test_ui_requests(void)
 // ---- The UI's service glue (core/ui/ui_svc_radio.c, ui_svc_storage.c, ui_svc_data.c) on the radio core: the
 // requests go straight into the state machine here instead of through radio_task.c's queue ----
 
-uint32_t hal_millis(void) { return now; }
+uint32_t hal_millis(void)
+{
+#if CONFIG_P25_PHASE2
+	// A timer tick may interrupt the radio task while it is handling a captured burst (lyra XE1POC)
+	if (p2_test_tick_during_read && p2_test_last_read_ms == now)
+		return now + 1u;
+#endif
+	return now;
+}
 void hal_delay_ms(uint32_t ms) { now += ms; }	// the PA sweep op's wait
 void radio_get_view(radio_view_t *v) { *v = sm.view; }
 uint32_t radio_view_serial(void) { return sm.serial; }
@@ -8526,7 +8573,7 @@ static void site_unit(void)
 	site.units++;
 	if (site.grant_after != 0 && --site.grant_after == 0) {
 		p25_tsbk_t m = { .kind = P25_TSBK_GRANT, .opcode = P25_OP_GRP_V_GRANT };
-		m.u.grant.ch = 0x100A;
+		m.u.grant.ch = site.req_ch ? site.req_ch : 0x100A;
 		m.u.grant.tg = site.last.tg;
 		m.u.grant.src = site.last.src;
 		p25_tsbk_make(&m, site.out);
@@ -8551,13 +8598,13 @@ static void site_unit(void)
 			m.kind = P25_TSBK_NET;
 			m.u.net.lra = 1;
 			m.u.net.wacn = TS_WACN;
-			m.u.net.sysid = TS_SYSID;
+			m.u.net.sysid = site.sysid ? site.sysid : TS_SYSID;
 			m.u.net.ch = 0x1001;
 			break;
 		case 1:
 			m.kind = P25_TSBK_RFSS;
 			m.u.site.lra = 1;
-			m.u.site.sysid = TS_SYSID;
+			m.u.site.sysid = site.sysid ? site.sysid : TS_SYSID;
 			m.u.site.rfss = 1;
 			m.u.site.site = 7;
 			m.u.site.ch = 0x1001;
@@ -8625,7 +8672,7 @@ static void site_inbound(const uint8_t *syms, uint16_t n, bool last)
 			return;
 		}
 		m.kind = P25_TSBK_REG_RSP;
-		m.u.reg = (typeof(m.u.reg)){ .rv = site.ans_reg == SITE_ANS_DENY ? P25_RV_DENY : P25_RV_ACCEPT, .sysid = TS_SYSID,
+		m.u.reg = (typeof(m.u.reg)){ .rv = site.ans_reg == SITE_ANS_DENY ? P25_RV_DENY : P25_RV_ACCEPT, .sysid = site.sysid ? site.sysid : TS_SYSID,
 					     .id = q.src, .addr = q.src };
 	} else if (q.opcode == P25_ISP_GRP_AFF_REQ) {
 		site.aff_rx++;
@@ -9167,6 +9214,10 @@ static void test_p25_trunk_tx(void)
 
 #endif
 
+#if CONFIG_P25_PHASE2
+#include "test_tdma_receive.inc"
+#endif
+
 static void test_p25(void)
 {
 #if CONFIG_P25_TRUNK
@@ -9176,6 +9227,10 @@ static void test_p25(void)
 	test_p25_trunk_scan();
 	test_p25_trunk_follow_all_edit();
 #endif
+#endif
+#if CONFIG_P25_PHASE2
+	test_p25_tdma_receive();
+	test_p25_tdma_radio();
 #endif
 	test_p25_rx();
 	test_p25_monitor();

@@ -1887,6 +1887,7 @@ static void testReplyWait(void)
 	CHECK(view(&f).state == P25_FOLLOW_CONTROL, "reply wait: the release ends it");
 	p25_follow_end(&f);
 }
+#include "test_tdma_follow.inc"
 
 int main(void)
 {
@@ -1901,6 +1902,17 @@ int main(void)
 	testReplyWait();
 	testAccess();
 	testAccessEarlyAnswers();
+	test_nid_dwell();
+	test_lcch_follow();
+	test_lcch_regroup();
+	test_lcch_loss();
+	test_tdma_identity_kept();
+	test_mbt_follow();
+	test_tdma_voice();
+	test_tdma_enc();
+	test_tdma_no_tx();
+	test_tdma_off();
+	test_tdma_fuzz();
 	testFuzz();
 	testAirSystem();
 	testAirLoss();

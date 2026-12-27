@@ -12,6 +12,9 @@
 #include "hal_dmr_modem.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "dmr_rfburst.h"
+#if CONFIG_AIR
+#include "hal_air.h"
+#endif
 
 typedef struct {
 	// The board's per-burst TX on and TX off sequences (dmr_rfburst.h): the glue runs them on the RF-burst task, timed
@@ -35,6 +38,11 @@ typedef struct {
 	// The air interface provider (hrc_air) has been checked on air on this board, receive and transmit: its fits lose
 	// AIR_FIT_UNTESTED
 	bool air_verified;
+#if CONFIG_AIR
+	// Optional: the RF chip's receive set-up for a session (NULL profile: closed, the DMR one back). Task level, with
+	// the modem's interrupts masked. The raw tap (hrc_baseband) doesn't call it: it hears the DMR set-up
+	void (*rx_profile)(const air_profile_t *profile);
+#endif
 } hrc_dmr_board_t;
 
 #if CONFIG_DMR

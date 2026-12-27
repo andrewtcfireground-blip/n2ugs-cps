@@ -52,6 +52,7 @@ is `tools/bringup.py list --radio <id>`.
 | `rx_ext_on` | not recorded | not recorded | not recorded | not recorded | off | not recorded | off | not recorded |
 | `p25` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | partial, needs re-run |
 | `p25_trunk` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | not recorded |
+| `p25_phase2` | not recorded | off | off | off | off | off | off | off |
 | `nxdn` | not recorded | not recorded | not recorded | not recorded | not written | not recorded | not recorded | partial, needs re-run |
 | `ysf` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
 | `air_aes` | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded | not recorded |
@@ -259,6 +260,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `HOTSPOT` | ○ | ● | ● | ● | ● | ● | ● | ○ |
 | `HOTSPOT_SPLIT` | ○ | ● | ● | … | … | ● | ● | … |
 | `DEBUGLINK` | ● | ● | ● | ● | ● | ● | ● | ● |
+| `SCREEN_MIRROR` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `CPS_OPENFW` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `CPS_FAST` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `VFO` | ● | ● | ● | ● | ● | ● | ● | ✕ |
@@ -321,6 +323,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `VOLUME_BAR` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `P25` | ● | ● | ● | ● | … | ● | ● | ● |
 | `P25_TRUNK` | ● | ● | ● | ● | … | ● | ● | ● |
+| `P25_PHASE2` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `P25_DES` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | `NXDN` | ● | ● | ● | ● | … | ● | ● | ● |
 | `NXDN_SCRAMBLER` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -504,6 +507,7 @@ off by default, the image with it on minus the default; measured 2026-12-20 at a
 | AES-256 voice encryption of the air modes | `AIR_AES` | 10,940 | Includes `P25_DES` ([air-encryption.md](spec/air-encryption.md)) |
 | Legacy DES-OFB voice on P25 channels | `P25_DES` | 1,984 |  |
 | NXDN 15-bit voice scrambler | `NXDN_SCRAMBLER` | 1,320 |  |
+| P25 Phase 2 (TDMA) control and group voice channels of trunked systems, receive only (experimental) | `P25_PHASE2` | — | Not measured yet. Ported from lyra XE1POC's firmware. Never transmits on Phase 2, plays no encrypted calls. Tested with simulated signals, not on a live Phase 2 system ([p25-trunking.md](spec/p25-trunking.md) 10) |
 | D-STAR DV (experimental) | `DSTAR` | 16,288 | Needs the software MBE voice core (`IMBE`) |
 | Signaling tones set in the CPS | `SIG_TONES` | — | Not measured: the build with it off doesn't link yet (`beep_play_custom` is called from `core/radio/radio_sm.c` without it) |
 | DTMF PTT ID (ANI), the signaling record, stun and kill | `DTMF_PTTID` | 5,144 | N2UGS. Includes `DTMF_RX` ([dtmf-signaling.md](spec/dtmf-signaling.md)) |
@@ -516,6 +520,7 @@ off by default, the image with it on minus the default; measured 2026-12-20 at a
 | W2WFP display styles (Tactical, Future; Bright / Dark) | `W2_STYLES` | 25,776 | Includes `APRS_MAP` |
 | W2WFP audio: EQ styles and the receive sensitivity gate | `W2_AUDIO` | 992 |  |
 | APRS Map: offline street map and radar view | `APRS_MAP` | 8,332 | N2UGS ([aprs-map.md](spec/aprs-map.md)) |
+| Screen mirror: changed rows over the debug link | `SCREEN_MIRROR` | 600 | From EasyDV by OE4JHW ([debuglink](spec/debuglink.md) 3.3) |
 | RSSI graph (Tools) | `RSSI_GRAPH` | 516 |  |
 | Monitor Scan: receive-only frequency sweep (experimental) | `MONITOR_SCAN` | 5,472 | Off by default; the figure is the cost of turning it on. Needs the board's receive-only hooks |
 | CW: carrier-envelope Morse reception and practice (experimental) | `CW` | 3,532 | Off by default; the figure is the cost of turning it on |

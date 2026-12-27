@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// The screen mirror (CONFIG_SCREEN_MIRROR): Copyright (c) 2026 OE4JHW (EasyDV), GPL-3.0-or-later
 // Frame buffer drawing: primitives, text, icons, and a flush that sends only the rows whose content changed
 #include <string.h>
 #include "gfx.h"
@@ -16,6 +17,10 @@ static int ox, oy, vw, vh;
 static uint32_t row_hash[GFX_MAX_ROWS];
 static bool all_dirty;
 static volatile uint32_t frames_begun, frames_done;
+#if CONFIG_SCREEN_MIRROR
+// A byte each, not a bit: the UI sets them while the host link clears them, and a byte is written whole
+static volatile uint8_t mirror_row[GFX_MAX_ROWS];
+#endif
 #if CONFIG_NET_WEBCTL
 static uint8_t row_new[(GFX_MAX_ROWS + 7u) / 8u];	// bit y: row y changed since the reader took it
 #endif
@@ -1026,6 +1031,10 @@ void gfx_flush(void)
 		uint32_t h = hash_row(y);
 		bool changed = all_dirty || h != row_hash[y];
 		row_hash[y] = h;
+#if CONFIG_SCREEN_MIRROR
+		if (changed)
+			mirror_row[y] = 1;
+#endif
 #if CONFIG_NET_WEBCTL
 		if (changed)
 			row_new[y >> 3] |= (uint8_t)(1u << (y & 7));
@@ -1073,6 +1082,29 @@ void gfx_rows_take(int from, int to)
 void gfx_rows_mark_all(void)
 {
 	memset(row_new, 0xFF, sizeof row_new);
+}
+#endif
+
+#if CONFIG_SCREEN_MIRROR
+uint32_t gfx_mirror_size(int *w, int *h)
+{
+	*w = width;
+	*h = height;
+	return display != NULL && bpp == 4 ? (uint32_t)stride : 0u;
+}
+
+int gfx_mirror_next(int from)
+{
+	for (int y = from; y < height; y++)
+		if (mirror_row[y])
+			return y;
+	return -1;
+}
+
+void gfx_mirror_mark(int from, int to, bool changed)
+{
+	for (int y = from; y < to && y < height; y++)
+		mirror_row[y] = changed;
 }
 #endif
 

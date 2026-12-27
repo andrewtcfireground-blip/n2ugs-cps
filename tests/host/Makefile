@@ -196,8 +196,16 @@ imbeEncTest: imbeEncTest.c $(MBE) $(wildcard $(CORE)/mbe/*.h) $(CORE)/dsp/fxp.h
 TESTS   += p25TrunkTest
 P25TRUNK := $(CORE)/p25/p25_tsbk.c $(CORE)/p25/p25_follow.c $(CORE)/p25/p25_engine.c $(CORE)/air/air_session.c \
             $(CORE)/air/air_framer.c $(CORE)/air/air_softmodem.c $(P25) $(FEC)
-p25TrunkTest: p25TrunkTest.c $(P25TRUNK) $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
+p25TrunkTest: p25TrunkTest.c test_tdma_follow.inc $(P25TRUNK) $(wildcard $(CORE)/p25/*.inc) $(CORE)/p25p2/p2.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h) $(ROOT)/hal/hal_air.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -o $@ p25TrunkTest.c $(P25TRUNK) -lm
+
+# N2UGS: Phase 2 receive (core/p25p2, CONFIG_P25_PHASE2): the radio's receive callbacks on a synthesized signal
+P25TDMA := $(wildcard $(CORE)/p25p2/*.c)
+TESTS   += phase2ReceiveGateTest
+phase2ReceiveGateTest: phase2ReceiveGateTest.c p2_selftest_wave.inc p2_test_air.inc $(CORE)/radio/phase2_radio.inc $(wildcard $(CORE)/p25p2/*.h) \
+                       $(wildcard $(CORE)/p25p2/*.inc) $(P25TRUNK) $(P25TDMA)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DCONFIG_AIR=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 \
+		-o $@ phase2ReceiveGateTest.c $(P25TRUNK) $(P25TDMA) -lm
 
 # The P25 voice path: engine frames through the full-rate decoder to PCM blocks (core/p25/p25Voice.c)
 TESTS   += p25VoiceTest
@@ -320,6 +328,7 @@ run: $(TESTS)
 	./m17VoiceTest > m17VoiceTest.out; status=$$?; grep "^FAIL" m17VoiceTest.out; tail -1 m17VoiceTest.out; exit $$status
 	./codec2FixedDecodeTest > codec2FixedDecodeTest.out; status=$$?; grep "^FAIL" codec2FixedDecodeTest.out; tail -1 codec2FixedDecodeTest.out; exit $$status
 	./p25TrunkTest
+	./phase2ReceiveGateTest
 	./p25VoiceTest
 	./hrc6000AirTest
 	./radioKeysTest
@@ -453,6 +462,17 @@ radioCoreTestP25T: $(RCP25T) $(wildcard $(CORE)/radio/*.h) $(wildcard $(CORE)/dm
                    $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
 	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
 		-DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 -o $@ $(RCP25T) -lm
+
+# N2UGS: ... and with Phase 2 receive (CONFIG_P25_PHASE2), as the DM-32UV is built: the modem's receive tap is a
+# synthesized 8 kHz signal
+TESTS   += radioCoreTestP25P2
+RCP25P2 := $(RCP25T) $(P25TDMA)
+radioCoreTestP25P2: $(RCP25P2) $(CORE)/radio/phase2_radio.inc test_tdma_receive.inc test_tdma_radio.inc p2_test_air.inc \
+                   p2_selftest_wave.inc p2_end_tail.inc $(wildcard $(CORE)/p25p2/*.h) $(wildcard $(CORE)/radio/*.h) \
+                   $(wildcard $(CORE)/dmr/call/*.h) $(CORE)/ui/ui_svc.h $(wildcard $(CORE)/p25/*.h) $(wildcard $(CORE)/air/*.h)
+	$(CC) $(CFLAGS) $(CORE_HAL) -I. -DDMR_RX_TRACE=0 -DCONFIG_DMR_IP_GATEWAY=0 -DCONFIG_SFR=1 -DCONFIG_APRS=0 \
+		-DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_AIR_RAW=1 -DHAL_VOCODER_LEND_BYTES=0x4000 \
+		-o $@ $(RCP25P2) -lm
 
 # The same with NXDN conventional (CONFIG_NXDN): the far end is an NXDN engine on the fake board.air; the voice goes
 # through the DMR side's vocoder path. No vocoder lends memory (as on the STM32 platform)
@@ -667,7 +687,7 @@ boardBandTest: boardBandTest.c $(ROOT)/hal/board.h
 # The DM-32UV's real band table and FD6818 band select past the rated bands (700/800/900 MHz to 1120 MHz)
 
 run: run-core
-run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T radioCoreTestNxdn radioCoreTestNxdnScrambler radioCoreTestP25Nxdn radioCoreTestYsf radioCoreTestM17 radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest aprsRadioMdcTest quadratureTest serialmicTest miclevelTest resampleTest \
+run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T radioCoreTestP25P2 radioCoreTestNxdn radioCoreTestNxdnScrambler radioCoreTestP25Nxdn radioCoreTestYsf radioCoreTestM17 radioCoreTestAprs radioCoreTestAprsDmr radioFeaturesTest radioFeaturesTestNoDual roamTest radioListenBandsTest inputTest switchFollowTest aprsRadioTest aprsRadioMdcTest quadratureTest serialmicTest miclevelTest resampleTest \
           rx2LinkTest keyassignTest powerSwitchTest powerKeyTest boardBandTest batteryTest aesTest voiceCipherTest \
           radioCoreTestMonitor radioCoreTestW2 radioCoreTestCw radioCoreTestMonitorCw radioCoreTestDstar \
           radioCoreTestAirInterop radioFeaturesReplayTest aprsRadioFireTest aprsRadioFireDtmfTest
@@ -682,6 +702,7 @@ run-core: radioCoreTest radioCoreTestNoVfoDmr radioCoreTestP25 radioCoreTestP25T
 	./radioCoreTestYsf
 	./radioCoreTestM17
 	./radioCoreTestP25T
+	./radioCoreTestP25P2
 	./radioCoreTestAprs
 	./radioCoreTestAprsDmr
 	./radioFeaturesTest
@@ -913,7 +934,7 @@ uiFlowTestReplay: uiFlowTest.c $(UIDEPS)
 	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DCONFIG_DMR_REPLAY=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 uiFlowTest: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -o $@ uiFlowTest.c $(UIAPP) -lz -lm
 
 TESTS += uiFlowTestDstar
 uiFlowTestDstar: uiFlowTest.c $(UIDEPS) $(CORE)/dstar/dstar_codeplug.c $(CORE)/dstar/dstar_codeplug.h
@@ -926,7 +947,7 @@ uiFlowTestNxdnScrambler: uiFlowTest.c $(UIDEPS)
 # styles too, as the N2UGS DM-32 build has them all: the WaveX Home's status card with each (N2UGS)
 TESTS   += uiFlowTestMdc
 uiFlowTestMdc: uiFlowTest.c $(UIDEPS)
-	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DCONFIG_MDC1200=1 \
+	$(CC) $(UIFLAGS) -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_NXDN=1 -DCONFIG_YSF=1 -DCONFIG_MDC1200=1 \
 		-DCONFIG_FIRE_TONES=1 -DCONFIG_DTMF_RX=1 -DCONFIG_DSTAR=1 -DCONFIG_W2_STYLES=1 -DCONFIG_W2_AUDIO=1 -DCONFIG_APRS_MAP=1 -o $@ uiFlowTest.c \
 		$(UIAPP) $(CORE)/dstar/dstar_codeplug.c -lz -lm
 
@@ -972,7 +993,7 @@ UI_GALLERY_COLORS ?= $(shell sed -n 's/^ *UI_GALLERY_COLORS: *"\([^"]*\)".*/\1/p
 
 # W2WFP: the simulator with P25, P25 trunking and NXDN, for the DM-32UV's modes
 uiSimMm: uiSim.c $(UIDEPS) $(CJK)
-	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz -lm
+	$(CC) $(UIFLAGS) $(UI_LANG_FLAG) -DCONFIG_SATELLITE_TLE=1 -DCONFIG_P25=1 -DCONFIG_P25_TRUNK=1 -DCONFIG_P25_PHASE2=1 -DCONFIG_NXDN=1 -DCONFIG_W2_STYLES=1 -o $@ uiSim.c $(UIAPP) $(CJK) -lz -lm
 
 ui-gallery: uiSim
 	rm -rf $(ROOT)/docs/ux/screens/*/
@@ -1284,6 +1305,19 @@ run-debuglink: debuglinkTest
 	./debuglinkTest
 .PHONY: run-debuglink
 
+# The screen mirror's changed rows (core/debuglink/dl_mirror.c, CONFIG_SCREEN_MIRROR) on the real frame buffer at the
+# DM-32UV's size. The site's decoder against it: node mirrorSite.test.mjs PATH/TO/site ./mirrorTest
+MIRROR  := mirrorTest.c $(CORE)/debuglink/dl_mirror.c $(CORE)/debuglink/dl_shot.c $(CORE)/debuglink/dl_frame.c \
+	$(CORE)/cps/cps_lz4.c $(CORE)/ui/gfx.c $(CORE)/ui/fonts.c
+TESTS   += mirrorTest
+mirrorTest: $(MIRROR) $(wildcard $(CORE)/debuglink/*.h) $(CORE)/ui/gfx.h
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -DGFX_INDEXED=1 -DGFX_FB_BYTES=38400u -DGFX_MAX_ROWS=320u -DCONFIG_SCREEN_MIRROR=1 -o $@ $(MIRROR)
+
+run: run-mirror
+run-mirror: mirrorTest
+	./mirrorTest
+.PHONY: run-mirror
+
 # The runtime RAM-monitor loader's portable state machine (core/stubentry/stub_load.c, CONFIG_STUB_ENTRY)
 TESTS   += stubEntryTest
 stubEntryTest: stubEntryTest.c $(CORE)/stubentry/stub_load.c $(CORE)/stubentry/stub_load.h $(CORE)/debuglink/dl_frame.h \
@@ -1395,7 +1429,7 @@ HRC7    := $(ROOT)/drivers/modem/hrc7000
 TESTS   += fd6818Test st7567Test st7735Test st7789Test keymatrixTest sharedPttTest plugPttTest hrc7000DmrTest baofengCalTest chswitchTest
 
 fd6818Test: fd6818Test.c $(ROOT)/drivers/rf/fd6818/fd6818.c $(RFBUS) $(ROOT)/drivers/rf/fd6818/fd6818_setup_b.c $(ROOT)/drivers/rf/fd6818/fd6818.h $(SUBAUDIO)
-	$(CC) $(CFLAGS) -Wshadow -o $@ fd6818Test.c $(ROOT)/drivers/rf/fd6818/fd6818.c $(RFBUS) $(ROOT)/drivers/rf/fd6818/fd6818_setup_b.c $(SUBAUDIO)
+	$(CC) $(CFLAGS) -DCONFIG_P25=1 -Wshadow -o $@ fd6818Test.c $(ROOT)/drivers/rf/fd6818/fd6818.c $(RFBUS) $(ROOT)/drivers/rf/fd6818/fd6818_setup_b.c $(SUBAUDIO)
 
 st7567Test: st7567Test.c $(ROOT)/drivers/display/st7567/st7567.c $(ROOT)/drivers/display/st7567/st7567.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ st7567Test.c $(ROOT)/drivers/display/st7567/st7567.c

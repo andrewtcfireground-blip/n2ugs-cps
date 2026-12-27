@@ -41,7 +41,8 @@
 //                       t3one: the channel on view without an RX group list
 //   p25t:<state>[,<tg>[,<hz>]] the channel on view is a trunked P25 one (CONFIG_P25_TRUNK builds), its follower in
 //                       state 1 finding the system, 2 on the control channel, 3 following talk group tg; hz where the
-//                       follower has the receiver (the control or voice channel). p25heard:<hex> the NAC heard
+//                       follower has the receiver (the control or voice channel). p25heard:<hex> the NAC heard.
+//                       p25t2: the same on Phase 2 (CONFIG_P25_PHASE2 builds)
 //   nxdnt:<hz>          a running NXDN Type-C trunked channel: 0 on its control channel, else on the voice channel hz
 //   rx:<src>,<dst>,g|p[,name]   a DMR call starts (g = group, p = private to us); rxend ends it
 //   call:<src>,<dst>,g|p        a 2 s call, then 1 s of quiet
@@ -67,6 +68,7 @@
 //   night:red|green|off W2WFP night mode's tint as the panel shows it (the PNG too)
 //   style:<name>        W2WFP display style: standard, tactical, modern; utcoff:<h> the clock's hours from UTC;
 //                       w2opt:<bits> the style extras; w2toast:bright|dark the Bright / Dark mode toast
+//   chnumber:<n>        Home shows n as the channel's number (the stored channel stays)
 //   zonename:<name>     the zone on view is named this (_ = space); p25ch:<nac hex>,<tg> / nxdnch:<ran>,<grp> the
 //                       P25 / NXDN channel's NAC and talk group, RAN and group
 //   splash              draw the boot screen (put it last: nothing redraws over it)
@@ -4208,6 +4210,11 @@ static bool run_token(char *t, char *err, size_t len)
 		changed();
 		return true;
 	}
+	if (strcmp(t, "chnumber") == 0 && arg != NULL) {	// the number Home shows for the channel on view (four digits)
+		view.channel_number = (uint16_t)atoi(arg);
+		changed();
+		return true;
+	}
 	if (strcmp(t, "scanlist") == 0) {	// W2WFP: the scan follows a list with this name (w2wfp.md 18), ",P" on a priority stop
 		view.scan_list = 1;
 		snprintf(sim_scan_name, sizeof sim_scan_name, "%s", arg != NULL ? arg : "");
@@ -4303,7 +4310,7 @@ static bool run_token(char *t, char *err, size_t len)
 		return true;
 	}
 #if CONFIG_P25_TRUNK
-	if (strcmp(t, "p25t") == 0) {
+	if (strcmp(t, "p25t") == 0 || strcmp(t, "p25t2") == 0) {	// p25t2: the same on Phase 2 (TDMA)
 		unsigned st = 0, tg = 0, hz = 0;
 		if (arg == NULL || sscanf(arg, "%u,%u,%u", &st, &tg, &hz) < 1 || st > RADIO_P25_TRUNK_VOICE) {
 			snprintf(err, len, "bad %s", t);
@@ -4315,6 +4322,9 @@ static bool run_token(char *t, char *err, size_t len)
 		view.p25.flags = RADIO_P25_ON;
 		view.p25.trunk = (uint8_t)st;
 		view.p25.dst = tg;
+#if CONFIG_P25_PHASE2
+		view.p25.phase2 = t[4] == '2' && st != RADIO_P25_TRUNK_HUNT;	// as radio_p25_poll: nothing held, not known
+#endif
 		view.p25.tuned_hz = hz;		// N2UGS: where the follower has the receiver (0: not known)
 		changed();
 		advance(100);

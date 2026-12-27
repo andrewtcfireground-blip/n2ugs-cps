@@ -465,12 +465,14 @@ static void fut_home(const radio_view_t *v, const ui_state_t *s, const w2_pal_t 
 	if ((ui_svc_w2_style_extras() & 2) && !s->w2_home) {
 		sb_init(&b, buf, sizeof buf);
 		sb_str(&b, f.proto);
+		// One space beside the longer "P25 P2", so a five-digit talk group stays whole
+		const char *sep = strcmp(f.proto, UI_P25_PHASE2) == 0 ? " " : "  ";
 		if (f.info_r[0]) {
-			sb_str(&b, "  ");
+			sb_str(&b, sep);
 			sb_str(&b, f.info_r);
 		}
 		if (f.info_l[0]) {
-			sb_str(&b, "  ");
+			sb_str(&b, sep);
 			sb_str(&b, f.info_l);
 		}
 		text_center(L->small, y, buf, w, p->dim);
@@ -580,18 +582,25 @@ int ui_w2_style_top(const radio_view_t *v, const ui_state_t *s, radio_state_t st
 		int pw = gfx_text_width(f, fa.power) + 6;
 		gfx_rect(x, 0, pw, h, p->ink);
 		gfx_text(f, x + 3, ty, fa.power, p->ink);
-		int px = gfx_text(f, x + pw + 6, ty, fa.proto, p->ink);
-		if (ui_cc_shown(fa.cc, s->now_ms))
-			gfx_text(f, px + 6, ty, "SITE", p->ink);
+		int px = gfx_text(f, x + pw + 6, ty, fa.proto, p->ink), bat_w = 0;
 		if (!s->no_battery) {
 			sb_init(&b, buf, sizeof buf);
 			sb_str(&b, TR(W2_STYLE_BAT, "BAT "));
 			sb_u32(&b, s->battery_pct, 1);
 			sb_chr(&b, '%');
+			bat_w = gfx_text_width(f, buf) + (batt_low(v, s) ? 8 : 2);
+		}
+		// "P25 P2" (Phase 2) is longer than any mode SITE stood beside: smaller then, where the battery leaves less
+		const font_t *sf = f;
+		if (strcmp(fa.proto, UI_P25_PHASE2) == 0 && px + 6 + gfx_text_width(f, "SITE") + 6 > w - bat_w)
+			sf = ui_strip_site_font(w - bat_w - px - 12);
+		if (sf != NULL && ui_cc_shown(fa.cc, s->now_ms))
+			gfx_text(sf, px + 6, ty + f->ascent - sf->ascent, "SITE", p->ink);
+		if (!s->no_battery) {
 			if (batt_low(v, s))
-				strip_chip(f, w - gfx_text_width(f, buf) - 8, h, buf, p->ink, p->bg, false);
+				strip_chip(f, w - bat_w, h, buf, p->ink, p->bg, false);
 			else
-				gfx_text(f, w - gfx_text_width(f, buf) - 2, ty, buf, p->ink);
+				gfx_text(f, w - bat_w, ty, buf, p->ink);
 		}
 	} else {
 		// The tower and bars, the state chip; the clock in the middle; the lock and the battery right
@@ -699,7 +708,7 @@ static color_t wx_mode_color(const char *proto)
 {
 	if (strcmp(proto, "DMR") == 0)
 		return WX_BLUE;
-	if (strcmp(proto, "P25") == 0)
+	if (strncmp(proto, "P25", 3) == 0)	// "P25 P2" too
 		return WX_PURPLE;
 	if (strncmp(proto, "NXDN", 4) == 0)
 		return WX_ORANGE;
@@ -948,6 +957,8 @@ static void wx_home(const radio_view_t *v, const ui_state_t *s, const wx_pal_t *
 	x = wx_chip(cf, x, cy, chip_h, buf, WX_ORANGE);
 	// N2UGS: the mode always shows; a name too long for the row ("D-STAR") in the tiny font
 	const font_t *mf = x + gfx_text_width(cf, f.proto) + 16 <= cx + cw - 6 ? cf : L->tiny;
+	if (strcmp(f.proto, UI_P25_PHASE2) == 0 && x + gfx_text_width(mf, f.proto) + 16 > cx + cw - 6)
+		mf = &font_aa_6x12;	// beside a four-digit channel number
 	if (x + gfx_text_width(mf, f.proto) + 16 <= cx + cw - 6)
 		x = wx_chip(mf, x, cy, chip_h, f.proto, wx_mode_color(f.proto));
 #if CONFIG_DUAL_WATCH

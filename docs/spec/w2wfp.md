@@ -162,8 +162,8 @@ work (`docs/spec/p25-trunking.md`, `docs/spec/dmr-trunking.md`).
   when some system is trunked; older readers stop before it. Without it a trunked system finds its system through its
   first talkgroup, then by type and name. Changing a system's protocol away from trunked, or deleting it, deletes its
   system on the channel-mode layer once no channel uses it.
-- **Limits** (the firmware's, shown in the box): P25 is Phase 1 only (TDMA voice channels are not followed), the
-  radio tunes only its own bands; DMR is ETSI Tier III only (not Capacity Plus, Connect Plus or XPT).
+- **Limits** (the firmware's, shown in the box): P25 is Phase 1, and Phase 2 (TDMA) receive only where the
+  build has `CONFIG_P25_PHASE2` ([p25-trunking.md](p25-trunking.md) 10), the radio tunes only its own bands; DMR is ETSI Tier III only (not Capacity Plus, Connect Plus or XPT).
 
 Tests: `site/tests/w2wfp.test.mjs` (a P25 trunked system, its control channel and talkgroups through a save and a read,
 the link kept after its system is renamed).
@@ -362,8 +362,11 @@ tried), the last talkgroups are left out, and their new contacts with them, then
 contacts (1024) and zones (68) stop at their limits. Everything left out is counted in the result; the import never fails
 for size. The preview warns before the import when a system won't fit whole.
 
-**Not supported.** The radio can't decode Phase II (TDMA) voice: when the System Type says Phase II or a talkgroup's mode
-is T, the preview warns; those talkgroups are imported and counted. DMR trunking (Tier III, Capacity Max, Connect Plus,
+**Phase II.** When the System Type says Phase II or a talkgroup's mode is T, the preview warns; those talkgroups are
+imported and counted. The warning dates from before the radio could hear them: a build with `CONFIG_P25_PHASE2` receives
+Phase II group calls ([p25-trunking.md](p25-trunking.md) 10).
+
+**Not supported.** DMR trunking (Tier III, Capacity Max, Connect Plus,
 Capacity Plus) is recognized and refused ("not supported yet"), as is any other non-P25 system (Motorola Type II, EDACS,
 LTR): the System Type decides, so a Type II system with P25 voice is refused too.
 

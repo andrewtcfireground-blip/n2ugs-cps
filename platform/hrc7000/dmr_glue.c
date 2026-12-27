@@ -600,6 +600,9 @@ HRC_FLASHFUNC static bool air_open(const air_profile_t *p, air_event_cb_t cb, vo
 		air_give();
 		return false;
 	}
+	if (brd != NULL && brd->rx_profile != NULL) {
+		brd->rx_profile(p);
+	}
 	air_on = true;
 	unlock(NULL);
 	return true;
@@ -612,6 +615,9 @@ HRC_FLASHFUNC static void air_close(void)
 	}
 	lock(NULL);
 	hrc7000_air_close(AIR, active);
+	if (brd != NULL && brd->rx_profile != NULL) {
+		brd->rx_profile(NULL);
+	}
 	air_cb = NULL;
 	air_give();
 }
@@ -693,12 +699,21 @@ HRC_FLASHFUNC static void tap_stop(void)
 
 HRC_FLASHFUNC static uint32_t tap_time(void) { return air_on ? hrc7000_air_tap_time(AIR) : hrc_micros(); }
 
+HRC_FLASHFUNC static uint16_t tap_read_timed(int16_t *buf, uint16_t max, uint32_t *first_us)
+{
+	uint32_t saved = hrc_irq_save();
+	*first_us = tap_time();
+	uint16_t n = tap_read(buf, max);
+	hrc_irq_restore(saved);
+	return n;
+}
+
 // The receive copy on the RF chip's DMR output (modem-hrc7000.md 10.1); no transmit path from the MCU
 const hal_baseband_t hrc_baseband = {
 	.rx_rate_hz = HRC7000_AIR_RATE_HZ, .rx_channels = 1, .rx_lo_hz = HRC7000_AIR_RX_LO_HZ,
 	.rx_hi_hz = HRC7000_AIR_RX_HI_HZ, .rx_counts_per_khz = 0, .rx_start = tap_start, .rx_read = tap_read,
 	.rx_stop = tap_stop, .tx_start = NULL, .tx_write = NULL, .tx_stop = NULL, .now_us = air_now_us,
-	.rx_time_us = tap_time,
+	.rx_time_us = tap_time, .rx_read_timed = tap_read_timed,
 };
 
 HRC_FLASHFUNC void hrc_air_stats(hrc7000_air_stats_t *st)

@@ -570,6 +570,65 @@ static void test_dmr_tone_off(void)
 	}
 }
 
+#if CONFIG_AIR
+// A P25 or NXDN session's receive words (fd6818_set_air): over the DMR table while it lasts, what was there back after
+// it, a mode change ending it, and 0x43 by variant and kind (hardware-dm32.md 8.10)
+static void test_air_words(void)
+{
+	static const uint8_t reg[4] = { 0x48, 0x13, 0x4F, 0x73 };
+	static const uint16_t air[4] = { 0xB2F2, 0x03FF, 0x3630, 0x6691 };
+	static const uint16_t dmr[4] = { 0xB2FD, 0x03DF, 0x2A28, 0x6681 };
+	fd6818_t dev;
+	reset_chip();
+	fd6818_attach_variant(&dev, bus(), &fd6818_variant_b_dmr6943);
+	fd6818_init(&dev);
+	fd6818_set_mode(&dev, FD6818_MODE_DMR);
+	CHECK(fd6818_dmr_bw(&dev) == 0x3048);
+	chip.n = 0;
+	fd6818_set_air(&dev, FD6818_AIR_OFF);	// none open: nothing to write
+	CHECK(chip.n == 0);
+	for (int i = 0; i < 4; i++) {
+		CHECK(chip.regs[reg[i]] == dmr[i]);
+	}
+	fd6818_set_air(&dev, FD6818_AIR_C4FM);
+	for (int i = 0; i < 4; i++) {
+		CHECK(chip.regs[reg[i]] == air[i]);
+	}
+	CHECK(fd6818_dmr_bw(&dev) == 0x3028);
+	// Another kind, a retune and a burst's switches keep them; the saved words stay the DMR table's
+	fd6818_set_air(&dev, FD6818_AIR_OTHER);
+	CHECK(fd6818_dmr_bw(&dev) == 0x3028);
+	fd6818_set_freq(&dev, 438500000u);
+	fd6818_set_state(&dev, FD6818_STATE_RX);
+	fd6818_dmr_burst(&dev, true, fd6818_dmr_bw(&dev));
+	fd6818_dmr_burst(&dev, false, fd6818_dmr_bw(&dev));
+	for (int i = 0; i < 4; i++) {
+		CHECK(chip.regs[reg[i]] == air[i]);
+	}
+	fd6818_set_air(&dev, FD6818_AIR_OFF);
+	for (int i = 0; i < 4; i++) {
+		CHECK(chip.regs[reg[i]] == dmr[i]);
+	}
+	fd6818_set_air(&dev, FD6818_AIR_OTHER);
+	fd6818_set_mode(&dev, FD6818_MODE_FM);
+	CHECK(chip.regs[0x48] == 0xB386 && chip.regs[0x13] == 0x03DF && chip.regs[0x4F] == 0x2A28 && chip.regs[0x73] == 0x6681);
+	CHECK(fd6818_dmr_bw(&dev) == 0x3048);
+	CHECK(chip.protocol_errors == 0);
+
+	// Set-up A and the DM-1801 Pro's set-up B have no words of their own: no write, the DMR filter
+	const fd6818_variant_t *none[] = { &fd6818_variant_default, &fd6818_variant_b };
+	for (int i = 0; i < 2; i++) {
+		fd6818_attach_variant(&dev, bus(), none[i]);
+		fd6818_set_mode(&dev, FD6818_MODE_DMR);
+		chip.n = 0;
+		for (int a = FD6818_AIR_OFF; a <= FD6818_AIR_OTHER; a++) {
+			fd6818_set_air(&dev, (fd6818_air_t)a);
+			CHECK(chip.n == 0 && fd6818_dmr_bw(&dev) == none[i]->bw_dmr);
+		}
+	}
+}
+#endif
+
 // The DM-1801 Pro set (docs/spec/hardware-dm1801pro.md 5): its own tables, the 0x0200 step, no 0x1A word
 static void test_dm1801pro(void)
 {
@@ -780,6 +839,9 @@ static void test_detect(void)
 int main(void)
 {
 	test_setup_b();
+#if CONFIG_AIR
+	test_air_words();
+#endif
 	test_detect();
 	test_burst_split();
 	test_dm1801pro();

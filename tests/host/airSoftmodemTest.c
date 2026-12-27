@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (testSimulcast)
 // The soft modem's receiver (core/air/air_softmodem.c) on a modeled channel: symbols through the mode's transmit
 // pulse to a deviation waveform, a band-limited tap sampled at its own rate and phase, with a scale error, an
 // offset and noise. It checks the symbols and soft values that come out, the times on them, that a whole P25 call
@@ -842,6 +843,195 @@ static void testHole(void)
 	CHECK(out_gap_chunks == 3 && out_nsync == 6, "reset: gaps %u syncs %u", out_gap_chunks, out_nsync);
 }
 
+// Exercise real tap resampling, sync, timing and decisions with a delayed
+// discriminator component. This models linear ISI, not coherent RF combining.
+static void testSimulcast(void)
+{
+	air_profile_t p = p25_air_mode.profile;
+	air_softmodem_t m;
+	CHECK(p.sync[0].flags & AIR_SYNC_EQUALIZE, "P25 equalizer default");
+	air_stream(&p, 0, 2600, 100, 864);
+	for (unsigned d = 36; d <= 52; d += 4) {
+		modulate(&p, 0);
+		for (unsigned i = wave_n; i-- > d;)
+			wave[i] += 0.32 * wave[i - d];
+		unsigned errors[2] = {0}, locks[2] = {0}, compared[2] = {0};
+		for (unsigned phase = 0; phase < FS / 8000; phase++) {
+			sample_tap(8000, phase, 3600, 2000, 0, 0);
+			for (unsigned j = 0; j < 2; j++) {
+				p.sync[0].flags = j ? AIR_SYNC_EQUALIZE : 0;
+				CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL), "open");
+				out_reset();
+				feed(&m, 8000, 0, tap_n, 256);
+				uint32_t errs, count;
+				double rms;
+				compare(&p, 100, 864, &errs, &count, &rms);
+				locks[j] += out_nsync;
+				errors[j] += errs;
+				compared[j] += count;
+				air_softmodem_rx_reset(&m);
+				CHECK(!m.eq_prev && !m.eq_next, "clear equalizer on retune");
+			}
+		}
+		CHECK(locks[1] >= locks[0] && compared[1] >= compared[0], "no lost syncs at delay %u", d);
+		CHECK(compared[1] > 60000 && errors[1] < compared[1] / 100, "echo recovery at delay %u", d);
+		if (compared[0])
+			CHECK(errors[1] < errors[0], "fewer errors at delay %u", d);
+		printf("  P25 echo %u: syncs %u -> %u, symbol errors %u/%u -> %u/%u\n",
+		       d, locks[0], locks[1], errors[0], compared[0], errors[1], compared[1]);
+	}
+}
+
+// N2UGS: inverted receive polarity (a repeater or a tap that turns the discriminator over): the same symbols as
+// upright, clean and in noise, with an echo too, and the timing the same
+static void testPolarity(void)
+{
+	static const struct { double sigma, echo; } t[] = { { 0, 0 }, { 300, 0 }, { 450, 0 }, { 0, 0.32 } };
+	air_profile_t p = p25_air_mode.profile;
+	air_softmodem_t m;
+
+	air_stream(&p, 0, 11000, 500, 864);
+	for (unsigned i = 0; i < 4; i++) {
+		uint32_t errs[2] = { 0 }, n[2] = { 0 };
+		uint8_t syncs[2];
+		double rms, at[2] = { 0 };
+
+		modulate(&p, 0);
+		for (unsigned k = wave_n; t[i].echo > 0 && k-- > 44;)
+			wave[k] += t[i].echo * wave[k - 44];
+		sample_tap(8000, 13, 3600, 2000, 400, t[i].sigma);
+		for (unsigned inv = 0; inv < 2; inv++) {
+			CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL), "open");
+			out_reset();
+			feed(&m, 8000, 0, tap_n, 256);
+			CHECK(compare(&p, 500, 864, &errs[inv], &n[inv], &rms), "polarity %u case %u: no sync", inv, i);
+			syncs[inv] = out_nsync;
+			at[inv] = out_sync[0].t_us;
+			for (uint32_t k = 0; k < tap_n; k++)
+				tap[k] = (int16_t)-tap[k];
+		}
+		printf("  polarity, sigma %.0f echo %.2f: syncs %u / inverted %u, symbol errors %u / %u of %u\n", t[i].sigma, t[i].echo,
+		       syncs[0], syncs[1], errs[0], errs[1], n[1]);
+		CHECK(syncs[1] == syncs[0] && syncs[0] >= 12 && fabs(at[1] - at[0]) < 12 && n[1] == n[0], "polarity case %u: syncs %u %u", i, syncs[0], syncs[1]);
+		CHECK(errs[1] <= errs[0] + errs[0] / 20 + 5, "polarity case %u: errors %u, inverted %u", i, errs[0], errs[1]);
+	}
+	// Turned over in the middle (another transmitter): the next sync takes it
+	modulate(&p, 0);
+	sample_tap(8000, 13, 3600, 2000, 0, 0);
+	uint32_t errs, n;
+	double rms;
+	for (uint32_t k = tap_n / 2; k < tap_n; k++)
+		tap[k] = (int16_t)-tap[k];
+	CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL), "open");
+	out_reset();
+	feed(&m, 8000, 0, tap_n, 256);
+	CHECK(out_nsync == 13 && compare(&p, 500, 864, &errs, &n, &rms) && errs < 864 + 50, "turned over: %u syncs, %u errors", out_nsync, errs);
+}
+
+// N2UGS: what the echo equalizer and the inverted sync cost a signal that has neither: a P25 call's LDUs through the
+// modem and the framer, the flag off and on over the same samples, from clean to where no call holds
+static void testEqualizerCost(void)
+{
+	static const struct { uint16_t sigma; double echo; } t[] = {
+		{ 0, 0 }, { 150, 0 }, { 300, 0 }, { 400, 0 }, { 450, 0 }, { 500, 0 }, { 550, 0 }, { 600, 0 }, { 700, 0 },
+		{ 0, 0.1 }, { 300, 0.1 }, { 500, 0.1 }, { 0, 0.2 }, { 300, 0.2 }, { 500, 0.2 }, { 0, 0.3 }, { 300, 0.3 }, { 500, 0.3 },
+	};
+	enum { RUNS = 8, LDUS = 13 };
+	static uint8_t voice[LDUS][P25_VOICE_FRAMES][P25_IMBE_BYTES], fbuf[P25_UNIT_BYTES_MAX];
+	static int8_t fsoft[P25_UNIT_SYMS_MAX];
+	air_profile_t p = p25_air_mode.profile;
+	air_mode_t mode = p25_air_mode;
+	uint32_t all_bits[2] = { 0 }, all_voice[2] = { 0 };
+
+	for (unsigned s = 0; s < sizeof(t) / sizeof(t[0]); s++) {
+		uint32_t syncs[2] = { 0 }, extra[2] = { 0 }, serr[2] = { 0 }, scmp[2] = { 0 }, berr[2] = { 0 }, units[2] = { 0 }, vbad[2] = { 0 }, eqd = 0;
+
+		for (unsigned r = 0; r < RUNS; r++) {
+			uint8_t unit[P25_UNIT_BYTES_MAX], lcraw[P25_LC_BYTES], es[P25_ES_BYTES], out[16];
+			p25_lc_t lc = { .lcf = P25_LCF_GROUP, .tgid = 1001, .src = 1234567 };
+
+			rng_state = 0x1234567u + 7919u * r + 104729u * s;
+			fill(es, sizeof(es));
+			p25_lc_build(&lc, lcraw);
+			air_n = 0;
+			for (unsigned i = 0; i < 100; i++)
+				air[air_n++] = (uint8_t)(rng() & 3);
+			for (unsigned k = 0; k < LDUS; k++) {
+				p25_unit_begin(unit, P25_LDU_SYMS, 0x293, k & 1 ? P25_DUID_LDU2 : P25_DUID_LDU1, P25_SS_UNKNOWN);
+				for (uint8_t v = 0; v < P25_VOICE_FRAMES; v++) {
+					fill(voice[k][v], P25_IMBE_BYTES);
+					p25_ldu_voice_put(unit, v, voice[k][v]);
+				}
+				if (k & 1)
+					p25_ldu_es_put(unit, es);
+				else
+					p25_ldu_lc_put(unit, lcraw);
+				air_add(unit, P25_LDU_SYMS);
+			}
+			modulate(&p, 0);
+			for (unsigned k = wave_n; t[s].echo > 0 && k-- > 44;)
+				wave[k] += t[s].echo * wave[k - 44];
+			sample_tap(8000, (5 * r + 3) % 30, 3600, 2000, 200, t[s].sigma);
+			for (unsigned on = 0; on < 2; on++) {
+				air_softmodem_t m;
+				air_framer_t fr;
+				p25_rx_t rx;
+				uint32_t e, c;
+				double rms;
+
+				p.sync[0].flags = mode.profile.sync[0].flags = on ? AIR_SYNC_EQUALIZE : 0;
+				ngot = nlost = 0;
+				p25_rx_init(&rx, 0x293, on_unit, on_lost, NULL);
+				air_framer_init(&fr, &mode, &rx, fbuf, fsoft, P25_UNIT_SYMS_MAX);
+				CHECK(air_softmodem_rx_open(&m, &p, 8000, 2000, on_chunk, NULL), "open");
+				out_reset();
+				out_framer = &fr;
+				for (uint32_t f = 0; f < tap_n; f += 256) {
+					air_softmodem_rx(&m, tap + f, (uint16_t)(tap_n - f < 256 ? tap_n - f : 256), T0 + f * 125u);
+					eqd += on && (m.eq_prev || m.eq_next);
+				}
+				out_framer = NULL;
+				syncs[on] += out_nsync;
+				for (unsigned i = 1; i < out_nsync; i++)
+					extra[on] += (out_sync[i].at - out_sync[0].at) % 864 != 0;
+				if (compare(&p, 100, 864, &e, &c, &rms)) {
+					serr[on] += e;
+					scmp[on] += c;
+					uint32_t o = out_sync[0].at, a0 = air_n - c;	// compare() ran to the end of the air
+					for (uint32_t i = 0; i < c && o + i < out_n; i++)
+						berr[on] += (uint32_t)__builtin_popcount((unsigned)(out_hard[o + i] ^ air[a0 + i]) & 3u);
+				}
+				units[on] += ngot;
+				unsigned good = 0;
+				for (unsigned g = 0; g < ngot; g++) {	// each voice frame looked for in the unit it was sent in, by time
+					double at = (double)(uint32_t)(got[g].t_us - T0) * 4800 / 1e6 - LEAD / 50.0 - 100;
+					long k = lround(at / 864);
+					for (uint8_t v = 0; k >= 0 && k < LDUS && got[g].nsyms == P25_LDU_SYMS && v < P25_VOICE_FRAMES; v++)
+						good += p25_ldu_voice_get(got_air[g], v, out) >= 0 && !memcmp(out, voice[k][v], P25_IMBE_BYTES);
+				}
+				vbad[on] += LDUS * P25_VOICE_FRAMES - good;
+			}
+		}
+		printf("  equalizer off -> on, sigma %u echo %.1f: syncs %u -> %u of %u, extra %u -> %u, bit errors %.3f%% -> %.3f%%, LDUs %u -> %u, "
+		       "voice frames wrong %u -> %u of %u, equalizer in use %u of %u blocks\n", t[s].sigma, t[s].echo, syncs[0], syncs[1], RUNS * LDUS,
+		       extra[0], extra[1], scmp[0] ? 50.0 * berr[0] / scmp[0] : 0, scmp[1] ? 50.0 * berr[1] / scmp[1] : 0, units[0], units[1],
+		       vbad[0], vbad[1], RUNS * LDUS * P25_VOICE_FRAMES, eqd, RUNS * ((tap_n + 255) / 256));
+		if (t[s].echo > 0) {	// what it is for
+			CHECK(vbad[1] <= vbad[0], "sigma %u echo %.1f: %u voice frames wrong, %u with the flag", t[s].sigma, t[s].echo, vbad[0], vbad[1]);
+			continue;
+		}
+		all_bits[0] += berr[0];
+		all_bits[1] += berr[1];
+		all_voice[0] += vbad[0];
+		all_voice[1] += vbad[1];
+		CHECK(extra[1] <= extra[0] + 1, "sigma %u: %u false syncs, %u with the flag", t[s].sigma, extra[0], extra[1]);
+		CHECK(syncs[1] + 2 >= syncs[0], "sigma %u: %u syncs, %u with the flag", t[s].sigma, syncs[0], syncs[1]);
+		// (a voice frame more or less in a hundred is the noise's own luck)
+		CHECK(vbad[1] <= vbad[0] + vbad[0] / 10 + 5, "sigma %u: %u voice frames wrong, %u with the flag", t[s].sigma, vbad[0], vbad[1]);
+	}
+	printf("  equalizer off -> on, all: bit errors %u -> %u, voice frames wrong %u -> %u\n", all_bits[0], all_bits[1], all_voice[0], all_voice[1]);
+}
+
 int main(void)
 {
 	testFit();
@@ -850,6 +1040,9 @@ int main(void)
 	testNoise();
 	testGate();
 	testShapes();
+	testSimulcast();
+	testPolarity();
+	testEqualizerCost();
 	testCall();
 	testYsfCall();
 	testHole();

@@ -13,6 +13,7 @@
 // input history is laid out twice so the interpolator reads one run, and nothing in it divides or needs 64 bits.
 #include "air_softmodem.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "../dsp/fxp.h"
@@ -29,6 +30,7 @@
 // The normal limit is 0.6 levels RMS. Gaussian binary signals have two levels six units apart, so the fit can
 // tolerate more rounding from the discriminator without mistaking the sign of a symbol.
 #define Q_MAX		92
+#define EQ_MIN		16	// of 128: the echo equalizer's least larger tap (equalize)
 #define Q_MAX_BINARY_GAUSS	180
 #define LVL_NOM		(LINE_LVL * 256)
 #define LVL_MAX		(LVL_NOM * 3 / 2)
@@ -135,8 +137,9 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
 	m->hold = 0;
 	m->due = EMIT_AT - 1;
 	m->sub = 0;
-	m->scale = (uint16_t)((AIR_SOFT_OUTER / 3) * 256 / LINE_LVL);
+	m->scale = (int16_t)((AIR_SOFT_OUTER / 3) * 256 / LINE_LVL);
 	m->off = 0;
+	m->eq_prev = m->eq_next = 0;
 	m->since_sync = 0xFFFF;
 	m->sync_wait = 0;
 	m->gap = true;
@@ -241,6 +244,43 @@ static void flush(air_softmodem_t *m)
 
 // The symbol whose center is due samples back leaves the line. t_us: the time of the input sample in hand, less the
 // filters' delay
+// A bounded feed-forward equalizer for delayed copies on P25 discriminator
+// audio. Train only on the known sync, never on decisions or voice data.
+// Correlate the residual with adjacent ideal symbols, then check the actual
+// filtered samples. Errors are in sixteenths of a line unit.
+static bool equalize(const air_softmodem_t *m, const air_sync_t *s, unsigned first,
+		     int8_t *prev, int8_t *next)
+{
+	int32_t a = 0, b = 0, level = m->cand_lvl / 16, off = m->cand_off / 16;
+	if (!(s->flags & AIR_SYNC_EQUALIZE) || s->nsyms != 24 || m->cand_q < 52)
+		return false;
+	for (unsigned i = 1; i < 23; ++i) {
+		int32_t err = line_back(m, first - i * SPS) * 16 - off - level * air_sym_level(air_sym_get(s->syms, i));
+		a += err * air_sym_level(air_sym_get(s->syms, i - 1));
+		b += err * air_sym_level(air_sym_get(s->syms, i + 1));
+	}
+	a = fxp_clamp(a * 128 / (22 * 9 * level), -48, 48);
+	b = fxp_clamp(b * 128 / (22 * 9 * level), -48, 48);
+	// N2UGS: noise alone fits something too (a few of 128 on a weak signal, and it passes the test below), and
+	// cancelling that doubled a weak signal's bit errors. An echo worth cancelling is well above it
+	if (abs(a) < EQ_MIN && abs(b) < EQ_MIN)
+		return false;
+	uint32_t before = 0, after = 0;
+	for (unsigned i = 1; i < 23; ++i) {
+		unsigned k = first - i * SPS;
+		int32_t err = line_back(m, k) * 16 - off - level * air_sym_level(air_sym_get(s->syms, i));
+		before += (uint32_t)(err * err);
+		err -= (a * (line_back(m, k + SPS) * 16 - off) + b * (line_back(m, k - SPS) * 16 - off)) / 128;
+		after += (uint32_t)(err * err);
+	}
+	// Demand a substantial improvement and the normal RMS limit after filtering.
+	if (after >= before - before / 4 || after > (uint32_t)(22 * level * level * Q_MAX) / 256u)
+		return false;
+	*prev = (int8_t)a;
+	*next = (int8_t)b;
+	return true;
+}
+
 static void emit(air_softmodem_t *m, uint32_t t_us)
 {
 	int32_t x = line_back(m, m->due) * 16, v;
@@ -251,6 +291,9 @@ static void emit(air_softmodem_t *m, uint32_t t_us)
 		x += m->sub * (line_back(m, m->due - 1u) - line_back(m, m->due));
 	else if (m->sub < 0)
 		x -= m->sub * (line_back(m, m->due + 1u) - line_back(m, m->due));
+	if (m->eq_prev || m->eq_next)
+		x -= (m->eq_prev * (16 * line_back(m, m->due + SPS) - m->off / 16) +
+		      m->eq_next * (16 * line_back(m, m->due - SPS) - m->off / 16)) / 128;
 	v = ((x - m->off / 16) * (int32_t)m->scale) / 4096;
 	if (v > 127)
 		v = 127;
@@ -289,10 +332,19 @@ static void emit(air_softmodem_t *m, uint32_t t_us)
 static void commit(air_softmodem_t *m, uint8_t back, uint16_t q_next)
 {
 	const air_sync_t *s = &m->p->sync[m->cand_sync];
-	int32_t lvl = m->cand_lvl, off = m->cand_off;
+	// The signed slope fits the raw samples, including the equalizer. Adapt
+	// amplitude with its magnitude and undo polarity only at symbol output.
+	int32_t lvl = m->cand_lvl < 0 ? -m->cand_lvl : m->cand_lvl, off = m->cand_off;
 	uint8_t first = (uint8_t)(back + (s->nsyms - 1) * SPS), d;
 	int8_t sub = 0;
 
+	int8_t prev = 0, next = 0;
+	if (!equalize(m, s, first, &prev, &next) && m->cand_q > Q_MAX && (s->flags & AIR_SYNC_EQUALIZE)) {
+		m->cand_q = Q_NONE;
+		return;
+	}
+	m->eq_prev = prev;
+	m->eq_next = next;
 	// The level far from nominal (a tap of unknown or wrong scale): bring the line and the gain to it, so the
 	// samples keep their resolution and their headroom
 	if (lvl < LVL_NOM * 4 / 5 || lvl > LVL_NOM * 5 / 4) {
@@ -308,7 +360,7 @@ static void commit(air_softmodem_t *m, uint8_t back, uint16_t q_next)
 		off = (off * f) / 256;
 		lvl = LVL_NOM;
 	}
-	m->scale = (uint16_t)(((AIR_SOFT_OUTER / 3) * 65536) / lvl);
+	m->scale = (int16_t)(((AIR_SOFT_OUTER / 3) * 65536) / (m->cand_lvl < 0 ? -lvl : lvl));
 	m->off = (int16_t)off;
 	// Where between the samples the error was least: a parabola through the candidate and its two neighbors
 	if (m->cand_prev_q != Q_NONE && q_next != Q_NONE) {
@@ -383,11 +435,12 @@ static uint16_t search(const air_softmodem_t *m, unsigned back, uint8_t *which, 
 		det = n * s2 - s1 * s1;
 		num = n * sxe - s1 * sx;
 		// Most samples stop here: no slope of the pattern's sign and size
-		if (num * 256 < lvl_min * det)
+		bool reversed = num < 0 && (s->flags & AIR_SYNC_EQUALIZE);
+		if ((reversed ? -num : num) * 256 < lvl_min * det)
 			continue;
 		a = (num * 256) / det;				// level, line units x 256
 		b = (sx * 256 - a * s1) / n;			// offset, x 256
-		if (a > LVL_MAX || b > OFF_MAX || b < -OFF_MAX)
+		if (a > LVL_MAX || a < -LVL_MAX || b > OFF_MAX || b < -OFF_MAX)
 			continue;
 		if (squared != s->nsyms) {
 			sxx = 0;
@@ -418,8 +471,15 @@ static bool gate(const air_softmodem_t *m, unsigned steps)
 	for (unsigned i = 0, valid = m->valid; valid; i++, valid >>= 1) {
 		unsigned v = (steps ^ m->gate_up[i]) & m->gate_mask[i];
 
-		if ((valid & 1) && !(v & (v - 1)))
+		if (!(valid & 1))
+			continue;
+		if (!(v & (v - 1)))
 			return true;
+		if (m->p->sync[i].flags & AIR_SYNC_EQUALIZE) {
+			v ^= m->gate_mask[i];
+			if (!(v & (v - 1)))
+				return true;
+		}
 	}
 	return false;
 }
@@ -448,6 +508,8 @@ static void filtered(air_softmodem_t *m, int32_t v, uint32_t t_us)
 	// near side is the sample before, fitted now if it was not then
 	if (!m->hold && (m->cand_q != Q_NONE || gate(m, steps))) {
 		q = search(m, 0, &which, &lvl, &off);
+		if (q <= 320 && (m->p->sync[which].flags & AIR_SYNC_EQUALIZE))
+			q_max = 320;	// a candidate only: commit() checks the equalized fit
 		if (!m->fitted && q <= q_max) {
 			uint8_t w;
 			int16_t l, o;
@@ -484,8 +546,10 @@ static void filtered(air_softmodem_t *m, int32_t v, uint32_t t_us)
 		m->due = (uint8_t)(m->due - SPS);
 	}
 	// A lock ends when the syncs stop coming: the averages follow the input again
-	if (m->locked && m->since_sync > (sync_spacing(m->p) ? 2u * sync_spacing(m->p) : 4800u) + 2 * AIR_SYNC_SYMS_MAX)
+	if (m->locked && m->since_sync > (sync_spacing(m->p) ? 2u * sync_spacing(m->p) : 4800u) + 2 * AIR_SYNC_SYMS_MAX) {
 		m->locked = false;
+		m->eq_prev = m->eq_next = 0;
+	}
 }
 
 void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_t n, uint32_t t_us)

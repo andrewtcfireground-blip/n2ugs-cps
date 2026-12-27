@@ -9,7 +9,8 @@
 # channel name; text is anti-aliased, and lists and labels are one size up (9x18)
 # D-STAR's voice is the software MBE core (CONFIG_IMBE, with P25): on with it, off in a build without P25 (no-DMR)
 CONFIG_DSTAR ?= $(CONFIG_IMBE)
-CONFIG_FONT_XL ?= y	# N2UGS: 16x32 extra-large font kept (Jer needs it)
+# N2UGS: 16x32 extra-large font kept (Jer needs it)
+CONFIG_FONT_XL ?= y
 CONFIG_DMR_REPLAY ?= $(CONFIG_DMR)
 # The default image omits the single-frequency repeater to save main RAM.
 CONFIG_SFR ?= n
@@ -35,6 +36,10 @@ CONFIG_RSSI_GRAPH ?= y
 # Conventional P25 DES-OFB is available when both of its dependencies are enabled.
 CONFIG_P25_DES ?= $(if $(and $(filter y,$(CONFIG_P25)),$(filter y,$(CONFIG_AIR_AES))),y,n)
 CONFIG_NXDN_SCRAMBLER ?= $(CONFIG_NXDN)
+# N2UGS: P25 Phase 2 calls on trunked channels, receive only (experimental)
+CONFIG_P25_PHASE2 ?= $(CONFIG_P25_TRUNK)
+# N2UGS: the site's Screen mirror page shows the screen as it changes (EasyDV's changed rows, by OE4JHW)
+CONFIG_SCREEN_MIRROR ?= $(CONFIG_DEBUGLINK)
 # Keep two simultaneous TCP connections and omit optional IP services in the default DM-32UV image.
 TCP_CONNS ?= 2
 CONFIG_STARTUP_PIN ?= y

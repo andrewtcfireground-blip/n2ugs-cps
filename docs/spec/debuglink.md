@@ -90,7 +90,7 @@ All multi-byte numbers are little endian. Text is ASCII, lines end with `\n`.
 | `0x02` | VERSION | none | key=value text (3.1) |
 | `0x03` | GET_DIAG | [first line u8], default 0 | ms u32, next u8, text lines (3.2) |
 | `0x04` | RESET_COUNTERS | none | ms u32: the firmware clock at the reset |
-| `0x05` | SCREENSHOT | offset u32 + format u8 (packed); none, or offset u32 + length u16 (RGB565) | the frame buffer header and a chunk (3.3) |
+| `0x05` | SCREENSHOT | offset u32 + format u8 (packed); none, or offset u32 + length u16 (RGB565); 4 u8 + flags u8 (changed rows) | the frame buffer header and a chunk, or the changed rows (3.3) |
 | `0x06` | KEY | kind u8 + arguments (3.4) | none |
 | `0x07` | PTT | down u8 [+ max ms u16] | the time-out applied, ms u16 (3.5) |
 | `0x08` | GET_LOG | none | dropped u32, more u8, text lines (3.6) |
@@ -202,7 +202,7 @@ T<terminators> I<idle>`, `C<csbk> D<data> crc<errors> rc<rc>`, ...) and end with
 
 ### 3.3 SCREENSHOT
 
-Two forms. The packed form sends the frame buffer at the panel's own depth, LZ4 packed: a tenth to a thirtieth of
+Two forms of a whole picture, and the changed rows for a live one. The packed form sends the frame buffer at the panel's own depth, LZ4 packed: a tenth to a thirtieth of
 the RGB565 form's bytes on the UI's screens. A 160 x 128 16-color frame is about 2.3 KB instead of 40 KB, and one
 read is enough: 0.2 s instead of 7 s at 115200 baud. The RGB565 form is the original one. Firmware before the packed
 form answers a packed request with BAD_ARG, and the host falls back to the RGB565 form.
@@ -262,7 +262,7 @@ an RGB565 frame of width x height x 2 bytes. The chunks carry no frame count, so
 and repeats until two reads agree, which gives a consistent image unless the screen changes continuously (a running
 timer).
 
-#### Both forms
+#### Both whole-picture forms
 
 The chunks are read live from the UI's frame buffer, without a lock (the UI task owns it, and a 38 KB copy would not
 fit in RAM). While a capture is read the UI does not redraw: every SCREENSHOT request holds redraws for 1 s, and the
@@ -270,6 +270,32 @@ request that returns the last chunk for 250 ms, long enough for a second read to
 that time changes the UI's state (`ui.screen` in GET_VIEW) at once, but its screen is drawn only when the hold lapses, so
 a host that captures a new screen waits for the hold to end (`tests/hil/rfoundry_hil.py`: `Radio.screenshot` and
 `shot_until`). Firmware before this rule held for 1 s after the last chunk too.
+
+#### Changed rows
+
+`CONFIG_SCREEN_MIRROR` builds with a 16-color panel, for a live picture (the site's Screen mirror page).
+The protocol and its code are from [EasyDV](https://github.com/AlpineRadioWaves/EasyDV) by OE4JHW (GPL-3.0). Each
+request returns rows the panel was sent since the host last took them, so a small change is one short reply. It
+never holds the UI's redraws.
+
+Request: 4 u8, flags u8 (bit 0: mark every row as changed first). Reply after the status:
+
+| Offset | Size | Field |
+|---|---|---|
+| 1 | 2 | width (the whole panel, insets included) |
+| 3 | 2 | height |
+| 5 | 1 | flags: bit 0, more changed rows wait; bit 1, a frame is being drawn or was drawn over the read: no rows, ask again |
+| 6 | 1 | 0 |
+| 7 | 2 | first row |
+| 9 | 2 | rows, 0 when nothing changed |
+| 11 | 32 | the palette of these rows, 16 RGB565 colors (not valid with flag bit 1) |
+| 43 | n | the rows at 4 bpp (the packed form's row layout) as one LZ4 block |
+
+A reply holds one run of rows, at most 80, cut to what fits the reply; up to 2 unchanged rows between changed ones
+go along. When a palette entry changes color (a theme change) every row counts as changed, so rows the host already
+has keep the colors they came with. A row counts as taken once it is in a reply: a host that lost a reply asks again
+with bit 0 set, as it does at its start. There is one set of marks, so one host at a time. A build without the switch answers BAD_ARG
+(the request's length), and the host reads whole pictures instead; UNAVAILABLE: no 16-color panel.
 
 ### 3.4 KEY
 

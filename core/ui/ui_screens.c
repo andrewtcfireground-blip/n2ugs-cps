@@ -344,10 +344,23 @@ static uint8_t rssi_bars(int16_t dbm)
 	return 0;
 }
 
-// The mode word: AM where an FM channel or the VFO is received in AM (the air band); a channel of another kind
+// A P25 trunked channel on Phase 2 (docs/spec/p25-trunking.md 10): a TDMA control channel held, or a TDMA call followed
+static bool p25_phase2(const radio_view_t *v)
+{
+#if CONFIG_P25_PHASE2
+	return v->ch.mode == RADIO_MODE_P25 && v->ch.kind == CODEPLUG_KIND_P25_TRUNK && v->p25.phase2;
+#else
+	(void)v;
+	return false;
+#endif
+}
+
+// The mode word: "P25 P2" on Phase 2; AM where an FM channel or the VFO is received in AM (the air band); a channel of another kind
 // (docs/spec/channel-modes.md) its kind's short name
 static const char *mode_word(const radio_view_t *v)
 {
+	if (p25_phase2(v))
+		return UI_P25_PHASE2;
 	if (v->ch.kind != CODEPLUG_KIND_NONE) {
 		return codeplug_kind_name(v->ch.kind);
 	}
@@ -445,6 +458,15 @@ uint32_t ui_hint_draws;
 static bool strip_fits(const font_t *f, int lx, int rx, const char *word)
 {
 	return lx + gfx_text_width(f, word) + 2 * f->w <= rx;
+}
+
+// Beside "P25 P2", the larger of the two small fonts SITE fits room in, or NULL
+const font_t *ui_strip_site_font(int room)
+{
+	const font_t *sf = ui_layout.tiny;
+	if (gfx_text_width(sf, "SITE") > room)
+		sf = &font_aa_6x12;
+	return gfx_text_width(sf, "SITE") <= room ? sf : NULL;
 }
 
 // Small dish, feed and two radio waves, scaled by the normal status font.
@@ -690,6 +712,15 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
 			if (ui_cc_shown(cc, s->now_ms))
 				gfx_text(f, lx + f->w, ty, "SITE", cc == UI_CC_LOCKED && !filled ? ui_col.rx : sfg);
 			lx += f->w + gfx_text_width(f, "SITE");
+		} else if (cc != UI_CC_NONE && p25_phase2(v)) {
+			// "P25 P2" takes two characters of the room "P25T" leaves: SITE smaller then, on the same baseline
+			const font_t *sf = ui_strip_site_font(rx - lx - f->w);
+			if (sf != NULL) {
+				if (ui_cc_shown(cc, s->now_ms))
+					gfx_text(sf, lx + f->w / 2, ty + f->ascent - sf->ascent, "SITE",
+						 cc == UI_CC_LOCKED && !filled ? ui_col.rx : sfg);
+				lx += f->w / 2 + gfx_text_width(sf, "SITE");
+			}
 		}
 	}
 #if CONFIG_GPS
@@ -5993,7 +6024,8 @@ void ui_w2_facts(const radio_view_t *v, const ui_state_t *s, ui_w2_facts_t *f)
 	sbuf_t b;
 	memset(f, 0, sizeof *f);
 	// N2UGS: every mode by its own name. A list of its own here showed YSF, M17 and D-STAR channels as FM
-	f->proto = ui_mode_name(v->ch.mode);
+	// "P25 P2" while a trunked channel is on Phase 2, as the standard Home's strip says it
+	f->proto = p25_phase2(v) ? UI_P25_PHASE2 : ui_mode_name(v->ch.mode);
 	sb_init(&b, f->power, sizeof f->power);
 	sb_str(&b, ui_w2_power_word(v->power, board.power_count, v->ch.power, v->temp));
 	f->bars = rssi_bars(v->rssi_dbm);

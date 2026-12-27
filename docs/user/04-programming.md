@@ -199,6 +199,10 @@ follows calls to every talk group, not just the channel's (the radio's channel s
 every group**). **Fallback channel** is kept in the codeplug; the radio
 doesn't use it yet and keeps hunting for a control channel. A trunked channel has no frequencies of its own.
 
+**P25 Phase 2:** use the same **P25 Trunking** system and channel. There is no Phase 2 setting: the radio learns what it
+needs from the control channel. Phase 2 is receive only, whatever **Transmit** says, and only some radios have it
+([P25 Phase 2](07-channels-zones-vfo.md#p25-phase-2-receive-only-experimental)).
+
 ### Files
 
 **Open File** takes:

@@ -1170,6 +1170,31 @@ RadioFoundry test radio.
 | 0x0C bit 9 on set-up B | set | set |
 | 0x3D | reads 0x2AAB | reads 0 (user) |
 
+**P25 and NXDN receive, set-up B.** While a P25 or NXDN session is open the receiver takes these words over the DMR
+ones (`fd6818_set_air`, `radio_dm32.c` `rx_profile`), and the DMR ones return when it closes:
+
+| Register | DMR | P25, NXDN |
+|---|---|---|
+| 0x43 (filter) | 0x3048 | 0x3028 |
+| 0x48 (AF level into the modem) | 0xB2FD | 0xB2F2 |
+| 0x13 (receive gain) | 0x03DF | 0x03FF |
+| 0x4F (squelch noise thresholds) | 0x2A28 | 0x3630 |
+| 0x73 (AFC) | 0x6681, on | 0x6691, off |
+
+They come from RadioFoundry #2134, after Dalek-Prime's #1795 and rodgrech's #2002, and were found on radios with the
+newer section (user). Its report: scanning P25 for half an hour beside a radio with the classic section, one with these
+words decoded 38 calls to its 42 and 7074 voice frames to its 7209. Neither RadioFoundry nor this firmware has checked
+them on a test radio, and NXDN receive with them is not reported by anyone yet. RadioFoundry's DMR word for 0x48 is
+0xB2FF; DMR stays on 0xB2FD here.
+
+- A transmission keeps 0x43 = 0x3048, and the session's word returns with receive. The other four are receive settings
+  and stay through it. Retunes and the receiver's sleep keep all five; FM and DMR never see them.
+- YSF, M17 and D-STAR sessions stay on the DMR words. RadioFoundry gives them to every session, YSF included, untested.
+- P25 Phase 2 listens through the raw tap, which opens no session: the DMR words, back when the Phase 1 engine closes
+  and gone again when it re-opens. Words of its own are not measured.
+- The receive copy is taken as flat on both sections: there is no copy inverse here to leave out on set-up B.
+- Set-up A has no such words: a session writes nothing there.
+
 The data flash can't tell the sections apart: a Puya part (JEDEC 852018) is fitted with both.
 
 Start-up check (`radio_dm32.c` `rf_detect`, `fd6818_detect`): set-up A, tuned to 145 MHz in RX, waits up to 20 ms

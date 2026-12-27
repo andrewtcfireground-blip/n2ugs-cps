@@ -68,6 +68,9 @@ typedef struct {
 	uint16_t rx_nac;	// the NAC received (the settings' rx_nac; 0xF7E: any)
 	uint8_t trunk;		// RADIO_P25_TRUNK_*
 	uint8_t treg, treq;	// a trunked channel's registration and voice request (P25_REG_*, P25_REQ_* of p25_follow.h)
+#if CONFIG_P25_PHASE2
+	bool phase2;		// a held TDMA control channel or an active TDMA voice channel
+#endif
 	uint8_t twhy;		// RADIO_P25T_WHY_* of the last PTT refused or request failed
 	uint16_t tx_nac;	// the NAC configured for transmission
 	// N2UGS: the NAC actually heard on this channel, for a channel set to any (F7E): the call's (now or the last one

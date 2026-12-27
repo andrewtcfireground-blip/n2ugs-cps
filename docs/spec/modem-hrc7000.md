@@ -1,4 +1,5 @@
 <!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
 # HR_C7000 as a DMR modem
 
 How the baseband inside the HR_C7000 SoC is driven as a DMR Tier II layer-2 modem and as an FM modem: registers,
@@ -1072,6 +1073,7 @@ air (10.4; [feature-matrix.md](../feature-matrix.md) has which radios).
 | Ownership | A tap or a session opens only in DMR with no DMR transmission and no FM receive hook (APRS) running. The glue halts the slot engine, and the session lives in the engine's event and TX queues (`_Static_assert`): no RAM of its own. The interrupts go to the session; the modem task polls it instead of the engine. At close the queues are emptied and the engine runs again |
 | Interrupts | System (bit 14 copy half, bit 12 PHY_RDY), both timeslot vectors, RF TX. Their handlers run from RAM (9 #15) |
 | Mode changes | Leaving DMR under a session ends any transmission (PA off, `AIR_EV_TX_DONE`) and stops receive; the next DMR entry sets the copy up again |
+| RF receive set-up | A board can take one per waveform in the optional `hrc_dmr_board_t.rx_profile`: the session's profile once it is open, NULL at its close, with the modem's interrupts masked. The raw tap doesn't call it and hears the DMR set-up |
 | Events | From the interrupts through an 8-entry queue to the modem task, which calls the session's callback. TX_SPACE events in a row merge into one; the last entry is kept for TX_DONE |
 
 ### 10.1 Receive: the FM receive copy
@@ -1083,13 +1085,19 @@ output. Whether 4FSK reaches it whole (de-emphasis, the band's edges, the level)
 |---|---|
 | Save | SYS_INTERP_MASK, FM_BANDWIDTH, FM_DEV_COEF |
 | Copy set-up | TXRX 0, SLOTON 0, LAYER2_CONTROL 0xC0, FM_PTT 0, AUDIO_CONTROL FM playback (b6) off, FM_BANDWIDTH 0x00 (band-pass off, 12.5 kHz), FM_DEV_COEF 0x40A25, WORK_MODE 0x80, SYS_INTERP_CLEAR and MASK = bit 14 + bit 12 |
-| Each half | Bit 14: the half FM_ADDR_SW names into a 512-sample ring (two halves), stamped with the interrupt's time less 255 samples. A half that finds the ring full is dropped and the next one is flagged as a gap |
+| Each half | Bit 14: the half FM_ADDR_SW names into a 512-sample ring (two halves), initially stamped with the interrupt's time less 255 samples. In tap mode, intact halves follow the sample count while this estimate remains within the provider's 2 ms timing bound; a discontinuity re-anchors the timestamp. A half that finds the ring full is dropped and the next one is flagged as a gap |
 | Watchdog | No half for 200 ms while receiving, not suspended: SYS_INTERP_LIST to SYS_INTERP_CLEAR, the copy set-up again, the next half a gap; the glue unmasks the modem sources (3.3, `airp.copy_restarts`) |
 | Session | The modem task feeds each half to the soft modem (`core/air/air_softmodem.h`), resetting it at a flagged half; its chunks go out as `AIR_EV_RX` |
 | Undo | Mask, band and coefficient back; TXRX 0, WORK_MODE 0x80 then 0x6E, LAYER2_CONTROL 0xC0, TXRX 0xC00000 then 0. A mode change before the undo leaves the band and coefficient to the next FM entry and puts back only the mask (only power-on writes it otherwise) |
 
 FM playback off keeps the copy off the speaker (hal_air.h rule 1); in DMR the speaker carries the codec's PCM.
 `hrc_baseband` reports 8000 Hz, one channel, 0-3000 Hz, counts per kHz unknown (10.4).
+
+The receive tap keeps one sample clock across intact halves: an interrupt that comes late, within the timing bound,
+does not mean lost samples. A missing half, an overrun, a retune and a watchdog restart are still marked as gaps. A
+timed tap read (`rx_read_timed`) stops before a gap, so its one timestamp never hides one. The timestamps of ordinary
+air interface sessions, and the interrupt time the watchdog uses, are unchanged. P25 Phase 2 receive reads this tap
+([p25-trunking.md](p25-trunking.md) 10).
 
 ### 10.2 Transmit: the physical layer
 

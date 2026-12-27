@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// The screen mirror (CONFIG_SCREEN_MIRROR): Copyright (c) 2026 OE4JHW (EasyDV), GPL-3.0-or-later
 // The debug link's commands (docs/spec/debuglink.md). Everything runs in the host link task, between the bytes of the
 // other protocols: each command is short (a reply of at most DL_REPLY_MAX bytes, no waiting on other tasks; radio
 // requests are queued, injected keys are timed by the input task).
@@ -17,6 +18,7 @@
 #include "debuglink/debuglink_air.h"
 #include "debuglink/dl_chip.h"
 #include "debuglink/dl_shot.h"
+#include "debuglink/dl_mirror.h"
 #include "debuglink/dlog.h"
 #include "hostlink/build_info.h"
 #include "hostlink/hostlink.h"
@@ -310,6 +312,11 @@ static size_t cmd_screenshot(const uint8_t *req, uint16_t len, uint8_t *out, siz
 {
 	const hal_display_t *d = board.display;
 
+#if CONFIG_SCREEN_MIRROR
+	if (len == 2 && req[0] == DL_MIRROR) {
+		return dl_mirror_reply(req[1], out, cap);
+	}
+#endif
 	if ((len != 0 && len != 5 && len != 6) || (len == 5 && req[4] != DL_SHOT_LZ4)) {
 		return status_only(out, DL_ST_BAD_ARG);
 	}

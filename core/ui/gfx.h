@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// The screen mirror (CONFIG_SCREEN_MIRROR): Copyright (c) 2026 OE4JHW (EasyDV), GPL-3.0-or-later
 // Drawing into the UI's frame buffer and sending changed rows to the display (hal_display_t).
 // Works on any panel whose frame buffer fits GFX_FB_BYTES: RGB565 (bpp 16), 16 colors (bpp 4) or 1 bit per pixel (bpp 1,
 // MSB left). At bpp 4 the drawing calls still take RGB565: gfx keeps a 16-entry palette of the colors in use (a screen
@@ -72,6 +73,12 @@ uint8_t gfx_night_mode(void);
 color_t gfx_shown(color_t c);
 void gfx_text_upper(bool on);	// W2WFP: draw a-z as A-Z from now on (Tactical's menus); widths are unchanged	// a color as the panel shows it: tinted in night mode (screen captures of what is seen)
 bool gfx_frame_idle(uint32_t *frames);
+#if CONFIG_SCREEN_MIRROR
+// The screen to a computer (core/debuglink/dl_mirror.c): the rows gfx_flush sent the panel since they were taken
+uint32_t gfx_mirror_size(int *w, int *h);	// bytes of a row; 0 without a 16-color screen
+int gfx_mirror_next(int from);			// the first changed row from `from` on, -1 none
+void gfx_mirror_mark(int from, int to, bool changed);	// to exclusive
+#endif
 #if CONFIG_NET_WEBCTL
 // A copy of the screen kept elsewhere (the web control page, core/net/webctl.c), sent the rows that change: gfx_flush
 // marks the rows it sent the panel

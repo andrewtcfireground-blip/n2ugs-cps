@@ -93,6 +93,12 @@ switch = "P25_TRUNK"
 spec = "docs/spec/p25-trunking.md"
 source = ["core/p25/p25_follow.c", "core/p25/p25_tsbk.c", "core/radio/radio_p25.c"]
 
+# P25 Phase 2 on trunked channels, receive only: no hardware of its own
+[feature.p25_phase2]
+switch = "P25_PHASE2"
+spec = "docs/spec/p25-trunking.md"
+source = ["core/p25p2", "core/p25/p25_lcch_follow.inc", "core/radio/phase2_radio.inc", "core/radio/radio_p25.c"]
+
 [feature.nxdn]
 switch = "NXDN"
 spec = "docs/spec/nxdn.md"

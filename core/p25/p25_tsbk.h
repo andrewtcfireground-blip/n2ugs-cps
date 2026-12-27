@@ -23,6 +23,9 @@
 uint16_t p25_blocks_syms(uint8_t n);
 uint16_t p25_block_end_sym(uint8_t k);
 
+// Decode a packet's data block: its integrity is the packet CRC's. Returns the code bits corrected
+int p25_block_read(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES]);
+
 // Block k of a TSDU or a packet: trellis decoded into blk. Returns the code bits corrected (0 clean) when the CRC
 // holds, -1 when it fails (blk is written either way: its last block flag is the best guess there is)
 int p25_block_get(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES]);

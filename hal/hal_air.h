@@ -25,6 +25,7 @@ typedef enum { AIR_TIMING_CONTINUOUS, AIR_TIMING_TDMA } air_timing_t;
 // Recurs exactly every sync_any_syms symbols while on air (a short pattern that payload imitates often): while a
 // receiver holds a lock it takes this pattern only there, or two spacings on (one missed)
 #define AIR_SYNC_PERIODIC	0x02
+#define AIR_SYNC_EQUALIZE	0x04	// train a short RX equalizer on a full outer-level sync
 
 // One fixed pattern a mode puts on air. A provider with a correlator of its own takes the first ones it can use (a
 // modem chip: 24 symbols, all outer, not START_ONLY), as many as it holds, so a mode lists its patterns most useful

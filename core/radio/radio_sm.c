@@ -8761,6 +8761,9 @@ static void air_stop(radio_sm_t *sm)
 	sm->view.p25.flags = 0;
 	sm->view.p25.tx = AIR_TX_IDLE;
 	sm->view.p25.trunk = RADIO_P25_TRUNK_OFF;
+#if CONFIG_P25_PHASE2
+	sm->view.p25.phase2 = false;
+#endif
 #endif
 #if CONFIG_NXDN
 	sm->view.nxdn.flags &= (uint8_t)~(RADIO_NXDN_ON | RADIO_NXDN_RX | RADIO_NXDN_PLAYED);

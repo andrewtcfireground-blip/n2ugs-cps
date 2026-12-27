@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (c) 2026 The RadioFoundry Authors -->
+<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
 
 # P25 trunking
 
 A subscriber for a P25 Phase 1 trunked system. It decodes the control channel's outbound signaling, hunts for the
 control channel and holds it, and follows voice channel grants for chosen talk groups to the conventional call layer
-([p25.md](p25.md)), coming back when the call ends. With the transmit side on, it also registers, affiliates to its
+([p25.md](p25.md)), coming back when the call ends. A Phase 2 build also listens to TDMA control and voice channels,
+receive only (10). With the transmit side on, it also registers, affiliates to its
 talk group, asks for a voice channel on PTT and transmits on the one granted. Switch: `CONFIG_P25_TRUNK`, which needs
 `CONFIG_P25` ([build-config.md](../build-config.md)). Code: `core/p25/p25_tsbk.c` (blocks and messages),
 `core/p25/p25_follow.c` (the follower and its transmit side), the trunking hooks of `core/p25/p25_rx.c` and
@@ -22,7 +24,9 @@ State:
 | Inbound requests and their answers (2.1) | yes | yes | the three requests decoded off air by `p25tool.py`; the bench's answers taken |
 | Registration, affiliation, voice request, transmit on the grant, return (5) | yes | yes (`radioCoreTestP25T`, a fake site) | `test_p25_trunk_tx` |
 | Bench control channel and inbound decode (`tools/bench/p25tool.py`, 8) | yes | `p25tool.py selftest` | yes |
-| Unit to unit calls out, emergency, deregistration, location registration, acknowledgements, roaming by signal level, TDMA (Phase 2) voice channels, multi-block message bodies | no | | |
+| Unit to unit calls out, emergency, deregistration, location registration, acknowledgements, roaming by signal level, multi-block message bodies other than those in 2 | no | | |
+| Phase 2 (TDMA): control and group voice channels, receive only, experimental (10) | yes | yes, with simulated signals | no |
+| Phase 2: transmit, unit to unit calls, encrypted voice | no | | |
 
 The radio runs are against a control channel `p25tool.py` writes from the same descriptions as the firmware, so they
 check the radio's timing, retunes and transmissions, not the layouts: no live system has been heard or answered.
@@ -94,7 +98,9 @@ opcode of the request it answers.
 Not decoded, counted by opcode in the view and skipped: every other opcode of the standard table; any block with a
 MFID other than `0x00` or `0x01` (a manufacturer's own message, whatever its opcode); any protected block (its
 arguments are encrypted). A multi-block trunking packet's header is recognized (format `0x15` or `0x17`, service
-access point 61 or 63) and its opcode kept in the view; its data blocks are not decoded.
+access point 61 or 63) and its opcode kept in the view. The data block is decoded for three messages in the alternate
+format (`0x17`, service access point 61) with one data block: the group voice channel grant, the network status and the
+RFSS status, which carry the inbound channel beside the outbound one. No other data block is decoded.
 
 ### 2.1 Inbound requests
 
@@ -141,8 +147,8 @@ broadcasts) through the identifier table. A channel with no inbound frequency is
 
 ## 4. The follower
 
-`p25_follow_t`, 452 bytes on an Arm target (332 without the transmit side's state, which is always compiled in with
-the switch), placed by the caller. Flash: about 3.7 KB for the follower and the
+`p25_follow_t`, at most 504 bytes (the build checks it), placed by the caller. The transmit side's state is always
+compiled in with the switch. Flash: about 3.7 KB for the follower and the
 messages, 0.8 KB for the receive side's trunking units (the trellis decoder among them). Pure: time comes in as a
 millisecond tick on every call, retunes go out through `p25_follow_hooks_t.tune`. All calls come from one task (or
 one lock).
@@ -174,7 +180,7 @@ to or from `unit_id`, unless `P25_FOLLOW_NO_UNIT`):
 |---|---|
 | Service options say protected, and `P25_FOLLOW_SKIP_ENC` | not followed (view: refused ENC). Its repeated grants and its updates are skipped while they keep coming (1.5 s apart at most) |
 | Its identifier unknown | not followed (view: refused NO_IDEN); followed once the identifier arrives |
-| A TDMA identifier other than single-slot full rate | not followed (view: refused TDMA): the voice path plays Phase 1 only |
+| A TDMA identifier other than single-slot full rate | a group call on a two-slot identifier, with the WACN, system ID and NAC known, is followed by a Phase 2 build (10). Anything else is not followed (view: refused TDMA) |
 | A group grant whose source is our own unit | not followed: not a call to listen to. As the answer to our voice request it is taken by the transmit side (5) |
 | A call left on its terminator | its updates are not followed for 1.5 s; a new grant is |
 | `hold_ms` after a followed group call | only that group is followed |
@@ -293,7 +299,8 @@ What the user sees: `p25.trunk` in the radio view (`RADIO_P25_TRUNK_*`: finding 
 following a call). Home's talk line says "Finding system", "Control channel" or "Following TG 201" (the grant's group
 until the call's own fields are in) instead of what PTT calls. With the transmit side on it says "Registering" until
 registered, "TG 201" when PTT can ask, "Wait" or "Queued" while a request waits, "Denied" or "Reg. denied" after a
-refusal. The debug link's `p25_trunk` section has the follower's
+refusal. While a Phase 2 control channel is held or a Phase 2 call is followed (`p25.phase2`), Home's mode is "P25 P2"
+instead of "P25T" (10). The debug link's `p25_trunk` section has the follower's
 view and the retune counters ([debuglink.md](debuglink.md) 3.7).
 
 Not used yet: the fallback channel, an RX group list (`groups`), the system's `roam_dbm`.
@@ -348,7 +355,7 @@ of a live control channel settles them.
 | The block CRC: register starting at 0, the remainder inverted | as stated. A wrong guess fails every block, which a capture shows at once |
 | A TSDU or packet is padded with null bits to the next status symbol | as stated (180, 288, 360 symbols) |
 | MFID `0x01` uses the standard table | taken as the standard's |
-| The TDMA identifier's channel types: slots per carrier (types 0-2 one, 3 two, 4 four, others two) | only type 1 counts as FDMA; every other type is refused as TDMA |
+| The TDMA identifier's channel types: slots per carrier (types 0-2 one, 3 two, 4 four, others two) | only type 1 counts as FDMA; every other type is TDMA. A Phase 2 build follows the two-slot ones (10); the rest are refused |
 | The transmit offset's unit in the VHF/UHF and TDMA forms | taken as channel spacings; the `0x3D` form as 250 kHz. A programmed identifier's offset is used where given |
 | The sense of the transmit offset's sign bit (1: above) | as stated |
 | The inbound request layouts (2.1): field order and reserved bits of `0x2C`, `0x28`, `0x00` | as stated; a capture of another radio, or the site's answers, settles them |
@@ -362,3 +369,72 @@ of a live control channel settles them.
 | The system service broadcast's layout | view only |
 | The four flag bits ahead of the system ID in RFSS and adjacent site status | kept as sent, not used |
 | The multi-block packet header: format in octet 0, SAP in octet 1, MFID in octet 2, blocks to follow in octet 6, opcode in octet 7 | used to recognize the header and count it only |
+
+## 10. Phase 2 (TDMA) receive
+
+`CONFIG_P25_PHASE2` (needs `CONFIG_P25_TRUNK`, and a board whose receive tap gives 8 kHz samples; the
+[feature matrix](../feature-matrix.md) says which boards have it on) lets a trunked channel listen to Phase 2: a TDMA
+control channel, and group voice calls on two-slot voice channels. It is experimental. It has been tested on a computer with
+simulated signals, not yet on a live Phase 2 system. The decoder and its use in the follower and the radio core are the
+work of lyra XE1POC, ported from lyra's GPL-3.0 firmware without its Phase 2 transmit side.
+
+| Heard | Not heard |
+|---|---|
+| Group calls on a two-slot channel, granted by a Phase 1 or a Phase 2 control channel | Unit to unit calls on a two-slot channel; channels with four slots |
+| Clear voice | Encrypted voice: never played |
+
+**It never transmits on Phase 2.** While a Phase 2 control channel is held or a Phase 2 call is followed, PTT is refused
+with "RX only" (`TXDENY_RX_ONLY`), whatever the system and the channel allow, and the radio doesn't register, affiliate
+or answer there. On a system with a Phase 1 control channel the transmit side works there as in 5. If the system
+answers a PTT with a two-slot channel, the request fails (NO_CHAN) and nothing is keyed.
+
+**The codeplug is unchanged.** An ordinary P25 trunked system and channel is all it takes; nothing marks a system as
+Phase 2. The WACN, the system ID and the NAC, which Phase 2 needs to undo its scrambling, come from the control channel.
+A system with these set to any works.
+
+### 10.1 On air
+
+| Item | Value |
+|---|---|
+| Symbols | 6000 a second, two bits each |
+| Burst | 180 symbols (30 ms): 20 of the inter-slot signaling channel (ISCH), 160 of payload |
+| Superframe | 12 bursts (360 ms). Bursts 0 to 9 alternate logical channels 0 and 1; burst 10 is channel 1's, burst 11 channel 0's |
+| Logical channel of a call | the lowest bit of the granted channel number |
+| Scrambling | the voice bursts and the scrambled signaling bursts, with a sequence made from the WACN, system ID and NAC |
+| Voice | AMBE+2 half rate, 72 bits for 20 ms: the frames DMR uses, so they go to the radio's DMR vocoder path as they are |
+
+Code: `core/p25p2` (`p2.c` the channel coding, `p2_call.c` bursts, signaling and voice, `p2_mac.c` the messages,
+`p2_pcm.c` symbols from the receiver's samples, `p2_clock.c` the slot clock), `core/p25/p25_lcch_follow.inc` (the
+control channel's messages for the follower), `core/radio/phase2_radio.inc` (the radio core).
+
+### 10.2 The control channel
+
+A candidate that stays silent as a Phase 1 control channel for its dwell time (600 ms) is tried as a Phase 2 one for
+another 600 ms, then the next candidate has its turn. Once a Phase 2 control channel has been held, candidates are tried
+as Phase 2 first and as Phase 1 after it, and the wait between passes listens for Phase 2: always the kind held last. A
+Phase 2 try starts with no system identity; what Phase 1 had told of it is back when the try is over. So a pass over control channels that don't answer takes twice as
+long as in a Phase 1 build. The follower reads each checked signaling block and takes the same messages as from a Phase 1
+control channel (2), and grants for Motorola regrouped talk groups addressed to a group it follows. A Phase 2 control
+channel is lost after 240 ms with nothing decoded (600 ms right after a call), and the hunt starts again.
+
+### 10.3 A call
+
+| Step | What happens |
+|---|---|
+| Grant | followed as in 4 when the identifier has two slots and the WACN, system ID and NAC are known |
+| Retune | the Phase 1 engine ends, the receiver is tuned (12.5 kHz) and the receive tap opened (three more tries, 25 ms apart, when the modem is still busy). The radio task reads the tap's 8 kHz samples and decodes them |
+| Audio opens | on a `MAC_PTT` for the granted group with the clear algorithm; or, joining a call in progress, once a `MAC_ACTIVE` names the group and a complete encryption sync says clear |
+| Audio closes | another group, an encrypted call, the channel idle or in hang time, or a gap in the samples |
+| Signaling lost | a signaling burst in the voice's place that fails its check may have begun another call: the audio closes until a fresh, complete encryption sync says clear |
+| Encrypted | nothing is played. With "skip encrypted calls" the radio goes back to the control channel, else it stays there, muted |
+| End | a `MAC_END_PTT` of the group and NAC, no voice for 1 s, or the longest call: back to the control channel. The updates of the call just left are skipped for 1.5 s |
+
+A checked, clear message for the granted group in the call's own slot keeps the call alive while the encryption sync is
+still being collected. It doesn't open the audio. Another group, or an encrypted call, doesn't keep it alive.
+
+### 10.4 What the user sees
+
+`p25.phase2` in the radio view is true while a Phase 2 control channel is held or a Phase 2 call is followed. Home then
+says "P25 P2" where it says "P25T" (Standard) or "P25" (WaveX, Tactical, Modern) otherwise. The talk line, the caller,
+SITE, the NAC and "VC" with the voice channel work as on Phase 1. Tactical's simple mode shows no mode at all, on Phase 2
+as on any channel. Tests: `uiFlowTest` (every display style and theme, with Phase 2 on and off).

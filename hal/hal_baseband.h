@@ -35,6 +35,8 @@ typedef struct {
 	// The sample clock in microseconds (wraps); rx_read's first sample of the next call is at rx_time_us()
 	uint32_t (*now_us)(void);
 	uint32_t (*rx_time_us)(void);
+	// rx_read and the time of its first sample in one step (rx_time_us then rx_read can straddle an interrupt). NULL: the two
+	uint16_t (*rx_read_timed)(int16_t *buf, uint16_t max, uint32_t *first_us);
 } hal_baseband_t;
 
 #endif

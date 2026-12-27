@@ -50,6 +50,11 @@ typedef struct {
 	bool (*band_words)(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40);
 	// AM audio gain in 0x48 where the board's own AM set-up documents it; 0 keeps the variant's FM word
 	uint16_t am_af_gain;
+	// Receive in a P25 or NXDN session (fd6818_set_air): 0x43 for P25 Phase 1 (C4FM) and for the others, 0 = bw_dmr,
+	// and the words that replace the DMR set-up's while it lasts (FD6818_AIR_WORDS at most, not 0x30 or 0x43)
+	uint16_t bw_c4fm, bw_air;
+	const fd6818_regval_t *air;
+	uint8_t air_n;
 } fd6818_variant_t;
 
 extern const fd6818_variant_t fd6818_variant_default;
@@ -66,12 +71,20 @@ typedef struct {
 	uint16_t prev;
 } fd6818_agc_t;
 
+// What the modem receives in DMR mode: DMR, or a session of another digital mode on the same set-up
+typedef enum { FD6818_AIR_OFF, FD6818_AIR_C4FM, FD6818_AIR_OTHER } fd6818_air_t;
+#define FD6818_AIR_WORDS	4u
+
 typedef struct {
 	rfbus_t *bus;
 	const fd6818_variant_t *variant;
 	uint32_t freq_10hz;	// last frequency written, 10 Hz units (0 = none)
 	uint16_t bw_reg;	// last 0x43 value
 	uint16_t state;		// last 0x30 value
+#if CONFIG_AIR
+	uint8_t air;		// fd6818_air_t in force
+	uint16_t air_saved[FD6818_AIR_WORDS];	// the variant's air words' registers before it
+#endif
 #if CONFIG_AM_RX
 	bool am;		// the AM set-up is on (fd6818_set_am)
 	uint8_t am_noise_off;	// fd6818_am_noise's offset, from the variant's 0x4F
@@ -102,6 +115,7 @@ typedef struct {
 #define FD6818_REG_NOISE	0x65
 #define FD6818_REG_RSSI		0x67
 #define FD6818_REG_TONE1	0x71
+#define FD6818_REG_AFC		0x73	// b4: AFC off
 
 // 0x30 states: always through idle between RX and TX (8.3). RX and TX are requests to fd6818_set_state: the variant's
 // sequence ends in these words but may write more before them. dev->state holds the last word written
@@ -198,6 +212,11 @@ void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t mode);
 // Mute (0x30 = idle), band select, frequency (8.3 order). The state stays idle: set_state next
 void fd6818_set_freq(fd6818_t *dev, uint32_t hz);
 void fd6818_set_bandwidth(fd6818_t *dev, uint16_t bw_reg);
+// The variant's receive words for a session (after fd6818_set_mode(DMR)), or the DMR ones back. The caller writes
+// 0x43 (fd6818_dmr_bw). fd6818_set_mode ends it first
+void fd6818_set_air(fd6818_t *dev, fd6818_air_t air);
+// 0x43 for DMR mode receive with the session in force. Transmit keeps the variant's bw_dmr
+uint16_t fd6818_dmr_bw(const fd6818_t *dev);
 void fd6818_set_state(fd6818_t *dev, uint16_t state);
 // Polls 0x0C bit 9 for up to timeout_ms after a tune; true once the synthesizer is locked (FD6818_LOCK_READS reads
 // in a row, 1 ms apart)

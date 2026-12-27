@@ -360,7 +360,7 @@ silent.
 
 ### P25 trunked channels
 
-On a radio that runs P25 trunking, a channel can belong to a P25 trunked system (Phase 1 voice channels). The system
+On a radio that runs P25 trunking, a channel can belong to a P25 trunked system. The system
 (its control channels, its identity, your unit ID) and its channels (one talkgroup each) come from a codeplug written
 on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)). A new system is listen only. The channel's settings show "P25T" as the mode.
 
@@ -382,9 +382,26 @@ on a computer ([P25 and NXDN in the editor](04-programming.md#p25-and-nxdn)). A 
 - Calls to other talkgroups are followed only when the channel is set to follow every group of the system. Set it in
   the CPS, or on the radio: open the channel's settings and press **OK** on **Follow every group** (On, Off), then
   **Save**. The radio takes it at once, without leaving the channel.
-- Calls to one unit, emergency and Phase 2 (TDMA) voice channels are not there yet.
+- Calls to one unit and emergency are not there yet.
 - Scan skips these channels and dual watch doesn't take them: a trunked channel follows its system instead.
 - This has run against a test control channel only, not yet on a working system.
+
+#### P25 Phase 2 (receive only, experimental)
+
+Some radios can also listen to P25 Phase 2 (TDMA) trunked systems (`P25_PHASE2` in the
+[feature matrix](../feature-matrix.md)). Set one up like any P25 trunked system: an ordinary
+**P25 Trunking** system with its control channels, and **P25 Trunking** channels. There is nothing to switch on. The
+radio learns the WACN, the system ID and the NAC from the control channel, and your codeplug stays as it is.
+
+- Home shows "P25 P2" as the mode while the radio is on a Phase 2 control channel or follows a Phase 2 call. The rest
+  of Home works as on Phase 1: SITE, "VC" and the voice channel, the talkgroup and the caller.
+- It is receive only. The radio never transmits on Phase 2: **PTT** says "RX only" there.
+- Encrypted calls aren't played.
+- Calls to one unit aren't followed on Phase 2, only talkgroup calls.
+- Finding a system can take longer than before, because the radio tries each control channel as Phase 1, then as Phase 2.
+- It is experimental. It has been tested with simulated signals, not yet on a live Phase 2 system.
+
+Phase 2 receive is the work of lyra XE1POC.
 
 ### NXDN in the VFO
 

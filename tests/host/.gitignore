@@ -5,6 +5,7 @@
 !/.gitignore
 !/Makefile
 !/*.c
+!/*.test.mjs
 !/*.h
 !/sim/
 !/stubs/
@@ -13,3 +14,4 @@
 !/*.py
 !/*.awk
 !/watchdog_stub/
+!/*.inc

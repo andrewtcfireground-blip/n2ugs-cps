@@ -57,7 +57,7 @@ void p25_tsbk_seal(uint8_t blk[P25_TSBK_BYTES])
 }
 
 // ── Blocks ──
-int p25_block_get(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
+int p25_block_read(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
 {
 	uint8_t in[FEC_TRELLIS_OUT], out[FEC_TRELLIS_IN];
 	uint16_t at = (uint16_t)(BLOCK_AT + k * BLOCK_BITS);
@@ -68,6 +68,13 @@ int p25_block_get(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
 	errs = fec_trellis_decode(FEC_TRELLIS_HALF, in, out);
 	for (unsigned i = 0; i < P25_TSBK_BYTES; i++)
 		blk[i] = (uint8_t)(out[4 * i] << 6 | out[4 * i + 1] << 4 | out[4 * i + 2] << 2 | out[4 * i + 3]);
+	return errs;
+}
+
+int p25_block_get(const uint8_t *unit, uint8_t k, uint8_t blk[P25_TSBK_BYTES])
+{
+	int errs = p25_block_read(unit, k, blk);
+
 	if (p25_tsbk_crc(blk) != (uint16_t)(blk[10] << 8 | blk[11]))
 		return -1;
 	return errs;

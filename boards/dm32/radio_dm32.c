@@ -316,7 +316,7 @@ static void burst_on(hrc_rfburst_wait_fn at, hrc_rfburst_wait_fn wait)
 static void burst_off(void)
 {
 	pa_off();
-	fd6818_dmr_burst_at(&fd, false, fd.variant->bw_dmr, synth_hz(rx_hz));
+	fd6818_dmr_burst_at(&fd, false, fd6818_dmr_bw(&fd), synth_hz(rx_hz));
 	lna(rx_hz, true);
 }
 
@@ -326,10 +326,46 @@ static const hrc_rfburst_board_t rf_board = { .on = burst_on, .off = burst_off, 
 
 static void dmr_tx_end(void);
 
+#if CONFIG_AIR
+static fd6818_air_t air_rx;	// the open session's receive words, kept while the radio is out of DMR mode
+
+// Which receive words a profile takes. P25 and NXDN only: they are what the words were found for. YSF, M17 and D-STAR
+// stay on the DMR ones, not tried on the newer section with others (hardware-dm32.md 8.10)
+static fd6818_air_t air_kind(const air_profile_t *p)
+{
+	if (p == NULL) {
+		return FD6818_AIR_OFF;
+	}
+	if (p->shape == AIR_SHAPE_C4FM) {
+		return FD6818_AIR_C4FM;
+	}
+	bool nxdn = p->shape == AIR_SHAPE_RRC && p->shape_param == 20 &&
+		((p->sym_rate == 2400 && p->dev_outer_hz == 1050) || (p->sym_rate == 4800 && p->dev_outer_hz == 2400));
+	return nxdn ? FD6818_AIR_OTHER : FD6818_AIR_OFF;
+}
+
+// P25 and NXDN share the board's digital mode with DMR. The session opens after the first tune and can span more tunes
+// (a trunked call, or the return to receive after transmitting)
+static void rx_profile(const air_profile_t *p)
+{
+	air_rx = air_kind(p);
+	if (mode == RADIO_MODE_DMR) {
+		fd6818_set_air(&fd, air_rx);
+		if (have_rx && !transmitting && fd.bw_reg != fd6818_dmr_bw(&fd)) {
+			fd6818_set_bandwidth(&fd, fd6818_dmr_bw(&fd));
+		}
+	}
+}
+#endif
+
 // burst_off() puts the FD6818 back on the RX frequency: the slots between our bursts hear a repeater's outbound
 // air_verified: P25 (conventional and trunked) and NXDN at both rates checked both ways (hardware-dm32.md 17.3)
 static const hrc_dmr_board_t dmr_board = { .burst = &rf_board, .tx_end = dmr_tx_end, .listen_split = true,
-	.air_verified = true };
+	.air_verified = true,
+#if CONFIG_AIR
+	.rx_profile = rx_profile,
+#endif
+};
 
 // Per-burst keying off (task level): waits for the RF task to finish the burst it is in and leave the RF receiving
 static void dmr_disarm(void)
@@ -469,6 +505,9 @@ static void set_mode(radio_mode_t m)
 		css_words(false);
 		hrc_dac_b_power(true);	// FM receive powers DAC B down; DMR needs it (hardware-dm32.md 3.8)
 		hrc7000_dmr_enter(&modem, hrc7000_mod_bias(bf_cal_tx_center(), bf_cal_modcal(rx_hz)), MIC_GAIN_DB);
+#if CONFIG_AIR
+		fd6818_set_air(&fd, air_rx);	// back under an open session
+#endif
 		mode = RADIO_MODE_DMR;
 		hrc_dmr_enter();
 	} else {
@@ -497,10 +536,13 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 	pa_off();
 	lna(hz, true);
 	if (back) {
-		// receiving already
+		// Receiving already, on the transmission's filter: set-up B's burst switch doesn't write 0x43
+		if (fd.bw_reg != fd6818_dmr_bw(&fd)) {
+			fd6818_set_bandwidth(&fd, fd6818_dmr_bw(&fd));
+		}
 	} else if (mode == RADIO_MODE_DMR) {
 		fd6818_set_freq(&fd, synth_hz(hz));
-		fd6818_set_bandwidth(&fd, fd.variant->bw_dmr);
+		fd6818_set_bandwidth(&fd, fd6818_dmr_bw(&fd));
 		fd_rx();
 	} else {
 		fd6818_set_freq(&fd, synth_hz(hz));

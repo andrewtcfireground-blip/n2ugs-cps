@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // The HR_C7000 as an air interface provider and receive tap (see hrc7000_air.h; docs/spec/modem-hrc7000.md 10)
 #include <stddef.h>
 #include <string.h>
@@ -115,7 +116,7 @@ static bool last_queued(const hrc7000_air_t *a)
 
 // --- The receive copy (10.1) ---
 
-// The time of sample i: the halves are whole in the ring, each stamped when its interrupt came
+// The time of sample i: the halves are whole in the ring, with one timestamp per half.
 static uint32_t sample_time(const hrc7000_air_t *a, uint32_t i)
 {
 	return a->t_half[(i / HALF) % 2u] + (i % HALF) * SAMPLE_US;
@@ -187,9 +188,22 @@ static AIR_ISR void take_half(hrc7000_air_t *a, uint32_t t)
 	}
 	if (hrc7000_fm_rx_audio(a->dev, &a->buf->ring[h % HRC7000_AIR_RING]) == 0) {
 		a->st.no_half++;
+		a->gap = true;
 		return;
 	}
-	a->t_half[(h / HALF) % 2u] = t - (HALF - 1u) * SAMPLE_US;
+	uint32_t first = t - (HALF - 1u) * SAMPLE_US;
+	if (a->tap && !a->gap) {
+		// IRQ latency is not a hole in the ADC stream. Keep the tap's sample clock
+		// across intact halves; a missing half exceeds the provider's time accuracy.
+		uint32_t expected = sample_time(a, h - 1u) + SAMPLE_US;
+		int32_t delta = (int32_t)(first - expected);
+		if (delta >= -(int32_t)HRC7000_AIR_TIME_US && delta <= (int32_t)HRC7000_AIR_TIME_US) {
+			first = expected;
+		} else {
+			a->gap = true;
+		}
+	}
+	a->t_half[(h / HALF) % 2u] = first;
 	a->gap_half[(h / HALF) % 2u] = a->gap;	// the task's receiver starts over at this half
 	a->gap = false;
 	a->t_copy = t;		// a half taken holds the watchdog off; an interrupt with no half (no_half) does not
@@ -420,6 +434,12 @@ uint16_t hrc7000_air_tap_read(hrc7000_air_t *a, int16_t *buf, uint16_t max)
 	__atomic_thread_fence(__ATOMIC_ACQUIRE);
 	if (n > max) {
 		n = max;
+	}
+	// A timed read has one timestamp. Leave any gap inside the queued samples
+	// for the next read, where its new sample time makes the loss visible.
+	uint32_t left = HALF - t % HALF;
+	if (n > left && a->gap_half[((t + left) / HALF) % 2u]) {
+		n = left;
 	}
 	for (uint32_t i = 0; i < n; i++) {
 		buf[i] = a->buf->ring[(t + i) % HRC7000_AIR_RING];

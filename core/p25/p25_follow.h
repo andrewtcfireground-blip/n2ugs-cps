@@ -76,6 +76,8 @@ typedef struct {
 	uint16_t sysid;		// P25_FOLLOW_SYSID_ANY: any
 	uint16_t nac;		// of the control channel; P25_NAC_ANY: any
 	uint8_t flags;		// P25_FOLLOW_*
+	bool tdma_rx;		// a Phase 2 group voice receiver is available
+	bool tdma_cc;		// try the TDMA control channel receiver during hunts
 	uint32_t unit_id;	// ours; 0 none
 	uint16_t talk_group;	// 0 none
 	uint8_t ngroups;	// more talk groups followed
@@ -92,7 +94,7 @@ typedef struct {
 
 // Tune: a control channel (id 0), a group call (id = talk group), a unit to unit call (id = the called unit), or the
 // voice channel granted to us (id = talk group; view.talk_hz is where we transmit)
-enum { P25_FOLLOW_TUNE_CONTROL, P25_FOLLOW_TUNE_GROUP, P25_FOLLOW_TUNE_UNIT, P25_FOLLOW_TUNE_TALK };
+enum { P25_FOLLOW_TUNE_CONTROL, P25_FOLLOW_TUNE_GROUP, P25_FOLLOW_TUNE_UNIT, P25_FOLLOW_TUNE_TALK, P25_FOLLOW_TUNE_LCCH };
 
 typedef struct {
 	// Retune the receiver to hz. Units still in the pipe are of the old channel: call p25_follow_retuned once the
@@ -143,6 +145,9 @@ typedef struct {
 	uint8_t cc;		// the control channel tried or held: index into cfg.cc, then the learned ones; 0xFF none
 	bool fallback;		// the fallback was reported for this loss
 	uint8_t refused;	// P25_REFUSE_* of the last grant not followed
+	// Phase 2 (TDMA): the control channel held is one; its inbound channel is known; the voice channel is one, its slot
+	bool cc_tdma, cc_pair_known, voice_tdma;
+	uint8_t voice_slot;
 	uint16_t refused_tg;
 	uint16_t nac;		// of the control channel held
 	uint32_t wacn;		// 0xFFFFFFFF until heard
@@ -181,16 +186,20 @@ typedef struct {
 typedef struct {
 	uint32_t t_next;	// the pending block goes at or after this
 	uint32_t t_sent;	// the pending block went (its answer timer), or the queued answer came
-	uint32_t t_cc;		// the control channel was taken
-	uint32_t backoff;	// registration rounds, ms
+	uint32_t lcch_addr;	// local address from the LCCH registration response
+	uint16_t backoff;	// registration rounds, ms
+	uint16_t cc_in_chan;	// explicit LCCH uplink, or UINT16_MAX for implicit
 	uint32_t rng;
 	uint8_t pend;		// the inbound opcode waiting to go or for its answer, 0xFF none
 	uint8_t tries;
-	bool sent;		// pend went: waiting for its answer
-	bool heard;		// a block decoded since the last tune
-	bool site_heard;	// the site's identity heard on the control channel held
-	bool busy;		// the last outbound status symbol said the inbound channel is busy
-	bool ptt;		// PTT is held
+	bool sent : 1;		// pend went: waiting for its answer
+	bool voice_sent : 1;	// the link accepted this pending voice request
+	bool heard : 1;		// a block decoded since the last tune
+	bool site_heard : 1;	// the site's identity heard on the control channel held
+	bool busy : 1;		// the last outbound status symbol said the inbound channel is busy
+	bool ptt : 1;		// PTT is held
+	bool lcch_dual : 1;
+	bool talk_taken : 1;	// the TDMA scheduler started on this grant
 	uint16_t talk_ch;	// our granted channel
 	uint16_t cc_chan;	// the control channel's own number, from its broadcasts
 	uint8_t reg_rfss, reg_site;	// where registration was accepted
@@ -201,13 +210,15 @@ typedef struct {
 	const p25_follow_cfg_t *cfg;		// the caller's, kept until p25_follow_end
 	const p25_follow_hooks_t *hooks;
 	void *ctx;
-	uint32_t t_state;	// the step in hand began (a dwell, an identity wait, a backoff)
+	uint32_t t_state;	// the hunt step began, or the control channel was taken
 	uint32_t t_good;	// the last block decoded on the control channel, or the last voice unit
 	uint32_t t_nocc;	// no control channel since
 	uint32_t t_call;	// on the voice channel since
 	uint32_t t_hold;	// the talk group hold began
 	uint32_t t_left;	// left a call on its terminator; W2WFP: while tdu_wait, when its simple terminator came
 	uint32_t backoff;	// ms
+	uint32_t kept_wacn;	// the identity known before a Phase 2 try, which starts with none: back after it
+	uint16_t kept_sysid;
 	uint16_t hold_tg, left_tg, left_ch;
 	uint16_t learn[P25_FOLLOW_LEARN];
 	uint8_t nlearn;
@@ -219,6 +230,9 @@ typedef struct {
 	bool tdu_wait : 1;	// a group call's simple terminator heard: waiting there for the reply or the release
 	bool probe : 1;		// on left_ch for a look (an update of the call just left), no voice yet
 	bool probed : 1;	// the last look found none (t_left: when it came back)
+	bool last_tdma : 1;	// the control channel held last was a Phase 2 one: looked for as that first
+	bool other : 1;		// this candidate was tried as the first kind already
+	bool tdma_heard : 1;	// a checked message or frame of the Phase 2 call followed came
 	bool tuning;		// a tune was asked: units are of the old channel until p25_follow_retuned
 	bool have_id;		// the candidate's system identity matched
 	volatile uint8_t seq;	// odd while view is written
@@ -226,6 +240,11 @@ typedef struct {
 	p25_follow_iden_e iden[P25_FOLLOW_IDENS];
 	p25_follow_view_t view;
 } p25_follow_t;
+
+static inline uint32_t p25_follow_source(const p25_follow_t *f)
+{
+	return f->view.cc_tdma && f->acc.lcch_addr ? f->acc.lcch_addr : f->cfg->unit_id;
+}
 
 // Begin hunting (the first tune is asked from here). cfg and hooks stay the caller's until end
 void p25_follow_begin(p25_follow_t *f, const p25_follow_cfg_t *cfg, const p25_follow_hooks_t *hooks, void *ctx,
@@ -238,7 +257,12 @@ void p25_follow_unit(p25_follow_t *f, const p25_rx_unit_t *u, uint32_t now);
 void p25_follow_call(p25_follow_t *f, const p25_call_t *c, uint32_t now);
 // One block whose CRC held, from a control channel of this NAC (p25_follow_unit calls it for each)
 void p25_follow_tsbk(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_t nac, uint32_t now);
+// A 164-bit MAC_SIGNAL from the TDMA decoder after RS and CRC validation.
+void p25_follow_lcch(p25_follow_t *f, const uint8_t pdu[21], uint32_t now);
 // Timers: call at least every 100 ms
+void p25_follow_tdma_voice(p25_follow_t *f, uint32_t src, uint32_t now);
+void p25_follow_tdma_end(p25_follow_t *f, uint32_t now);
+void p25_follow_tdma_encrypted(p25_follow_t *f, uint32_t now);
 void p25_follow_tick(p25_follow_t *f, uint32_t now);
 // A copy of the view for another task
 void p25_follow_view(const p25_follow_t *f, p25_follow_view_t *out);

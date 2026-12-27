@@ -319,6 +319,10 @@ bool ui_trunk_hz(const radio_view_t *v, uint32_t *hz, bool *vc);
 // N2UGS: a P25 channel's NAC as Home shows it: the one set, or for a channel set to any (F7E) the NAC actually heard
 // (a call's, now or since the channel came up, or a trunked channel's control channel), F7E until one is
 uint16_t ui_p25_nac(const radio_view_t *v);
+// The mode word of a P25 trunked channel while it is on Phase 2 (docs/spec/p25-trunking.md 10)
+#define UI_P25_PHASE2	"P25 P2"
+// The font SITE is drawn in on a status strip that "P25 P2" leaves room pixels of: the tiny one, a smaller one, or NULL
+const font_t *ui_strip_site_font(int room);
 #if CONFIG_W2_STYLES
 // W2WFP display styles (docs/spec/w2wfp.md 30): Home drawn as a one-channel radio of another kind, in the light
 // (Bright mode) or dark (Dark mode) theme. Standard is the Home above, untouched
@@ -340,7 +344,7 @@ int ui_wx_top_h(const char *prefix, const char *name);
 #endif
 // What a style's Home shows, gathered from the view the way the standard screens read it (ui_screens.c)
 typedef struct {
-	const char *proto;		// "FM", "DMR", "P25", "NXDN", "M17", "YSF", "D-STAR"
+	const char *proto;		// "FM", "DMR", "P25", "P25 P2" (Phase 2), "NXDN", "M17", "YSF", "D-STAR"
 	char info_l[16], info_r[16];	// idle: "NAC 293" / "TG 101", "RAN 1" / "GRP 101", "CC 1  TS 1" / "TG 91", "PL 100.0"
 	char power[4];			// the power: "D" for the channel's default level, else "L", "M", "H"
 	uint8_t bars;			// 0..4 from the RSSI

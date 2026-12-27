@@ -2,7 +2,8 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // The DM-32UV radio file (boards/dm32/radio_dm32.c) against a fake FD6818, one RF section at a time: on the newer
 // section (set-up B) 0x7D, GPIO 5 and 0x24 in FM transmit hold through mode changes, sleep, bursts and aborted
-// transmissions; on the classic one none of these writes happen
+// transmissions; on the classic one none of these writes happen. P25 and NXDN sessions take their own receive words on the
+// newer section only, and give the DMR ones back; no other mode's session changes a write on either
 #define PLATFORM_HRC7000_H	// platform.h: C-SKY registers and assembly, faked below
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +31,11 @@ void hrc_dac_b_power(bool on);
 
 #include "../radio_dm32.c"
 #include "dm32_bands.h"
+#include "p25/p25.h"
+#include "nxdn/nxdn.h"
+#include "ysf/ysf_rx.h"
+#include "m17/m17_engine.h"
+#include "dstar/dv_engine.h"
 
 static int failures;
 
@@ -53,6 +59,9 @@ static struct {
 	int bad;		// a TX or RX state entered with 0x24 wrong, or a malformed frame
 	bool started;
 	bool trace;
+	bool logging;		// every write to log[]
+	int n;
+	struct { uint8_t reg; uint16_t val; } log[1024];
 } chip;
 
 static void chip_write(uint8_t reg, uint16_t val)
@@ -68,6 +77,10 @@ static void chip_write(uint8_t reg, uint16_t val)
 	}
 	chip.regs[reg] = val;
 	chip.writes[reg]++;
+	if (chip.logging && chip.n < (int)(sizeof chip.log / sizeof chip.log[0])) {
+		chip.log[chip.n].reg = reg;
+		chip.log[chip.n++].val = val;
+	}
 	if (chip.started && chip.newer && reg == FD6818_REG_STATE) {
 		uint16_t want = val == FD6818_STATE_TX && mode == RADIO_MODE_FM ? 0x0000 : 0x8C7E;
 		if ((val == FD6818_STATE_TX || val == FD6818_STATE_RX) && chip.regs[0x24] != want) {
@@ -221,6 +234,140 @@ static void dmr_over(void)
 	}
 }
 
+// ---- Sessions of the other digital modes (hrc_dmr_board_t.rx_profile) ----
+
+// The receive words in the chip: a P25 or NXDN session's on the newer section, else the section's DMR ones. air_43:
+// the filter alone, which a transmission keeps on the DMR word
+static void words(int line, bool air, bool air_43)
+{
+	static const struct { uint8_t reg; uint16_t a, b, b_air; } w[] = {
+		{ 0x48, 0xBBBF, 0xB2FD, 0xB2F2 }, { 0x13, 0x037E, 0x03DF, 0x03FF },
+		{ 0x4F, 0x302F, 0x2A28, 0x3630 }, { 0x73, 0x0000, 0x6681, 0x6691 },
+	};
+	for (unsigned i = 0; i < sizeof w / sizeof w[0]; i++) {
+		uint16_t want = !chip.newer ? w[i].a : air ? w[i].b_air : w[i].b;
+		if (chip.regs[w[i].reg] != want) {
+			printf("FAIL line %d: %02X = %04X, not %04X\n", line, w[i].reg, chip.regs[w[i].reg], want);
+			failures++;
+		}
+	}
+	uint16_t bw = !chip.newer ? 0x4048 : air_43 ? 0x3028 : 0x3048;
+	if (chip.regs[0x43] != bw) {
+		printf("FAIL line %d: 43 = %04X, not %04X\n", line, chip.regs[0x43], bw);
+		failures++;
+	}
+}
+#define WORDS(air, air_43)	words(__LINE__, air, air_43)
+
+// Keyed in a session: the filter's word is the DMR one from the key-up to the end
+static void air_over(bool air)
+{
+	CHECK(dm32_radio.tx(SPLIT_TX, RADIO_BW_12K5, 1, NULL) && armed);
+	WORDS(air, false);
+	burst_on(at_nop, at_nop);
+	CHECK(chip.regs[FD6818_REG_STATE] == FD6818_STATE_TX);
+	WORDS(air, false);
+	burst_off();
+	CHECK(chip.regs[FD6818_REG_STATE] == FD6818_STATE_RX);
+}
+
+// One session from open to close, from DMR receive back to it. p NULL: the same steps with no session. air: it takes
+// the P25 and NXDN words
+static void session(const air_profile_t *p, bool air)
+{
+	void (*profile)(const air_profile_t *) = dmr_board.rx_profile;
+	CHECK(dm32_radio.rx(SPLIT_RX, RADIO_BW_12K5, NULL));
+	WORDS(false, false);
+	profile(p);
+	WORDS(air, air);
+	// Retunes, a trunked call's or the scan's; sleep on the channel
+	CHECK(dm32_radio.rx(SPLIT_RX + 1000000u, RADIO_BW_12K5, NULL));
+	WORDS(air, air);
+	CHECK(dm32_radio.rx(SPLIT_RX, RADIO_BW_12K5, NULL));
+	dm32_radio.rx_sleep(true);
+	dm32_radio.rx_sleep(false);
+	WORDS(air, air);
+	SETTLED();
+	// Overs: the receiver kept on the channel, and tuned again
+	air_over(air);
+	dmr_tx_end();
+	WORDS(air, air);
+	air_over(air);
+	dm32_radio.tx_off();
+	WORDS(air, air);
+	SETTLED();
+	// P25 Phase 2: the engine closes, the raw tap listens on the DMR words, the engine opens again
+	profile(NULL);
+	WORDS(false, false);
+	CHECK(dm32_radio.rx(SPLIT_RX + 2000000u, RADIO_BW_12K5, NULL));
+	WORDS(false, false);
+	CHECK(dm32_radio.rx(SPLIT_RX, RADIO_BW_12K5, NULL));
+	profile(p);
+	WORDS(air, air);
+	// Out of DMR under an open session and back: FM on its own words, then the session's
+	dm32_radio.set_mode(RADIO_MODE_FM);
+	CHECK(dm32_radio.rx(SIMPLEX, RADIO_BW_25K, NULL));
+	CHECK(chip.regs[0x48] == (chip.newer ? 0xB386 : 0xBBBF) && chip.regs[0x43] == 0x3028);
+	CHECK(chip.regs[0x13] == (chip.newer ? 0x03DF : 0x037E) && chip.regs[0x73] == (chip.newer ? 0x6681 : 0));
+	CHECK(chip.regs[0x4F] == (chip.newer ? 0x2A28 : 0x302F));
+	KEYED(SIMPLEX);
+	dm32_radio.tx_off();
+	SETTLED();
+	dm32_radio.set_mode(RADIO_MODE_DMR);
+	CHECK(dm32_radio.rx(SPLIT_RX, RADIO_BW_12K5, NULL));
+	WORDS(air, air);
+	// Closed with a transmission on: DMR receive after it
+	air_over(air);
+	profile(NULL);
+	WORDS(false, false);
+	dm32_radio.tx_off();
+	WORDS(false, false);
+	// Opened and closed in FM (the radio left DMR first): nothing left for the next DMR channel
+	profile(p);
+	dm32_radio.set_mode(RADIO_MODE_FM);
+	profile(NULL);
+	CHECK(dm32_radio.rx(SIMPLEX, RADIO_BW_12K5, NULL));
+	dm32_radio.set_mode(RADIO_MODE_DMR);
+	CHECK(dm32_radio.rx(SPLIT_RX, RADIO_BW_12K5, NULL));
+	WORDS(false, false);
+	dmr_over();
+	dmr_tx_end();
+	WORDS(false, false);
+	SETTLED();
+}
+
+static void sessions(void)
+{
+	static const struct { const air_mode_t *mode; bool air; } modes[] = {
+		{ &p25_air_mode, true }, { &nxdn_air_mode, true }, { &nxdn_air_mode_9600, true },
+		{ &ysf_air_mode, false }, { &m17_air_mode, false }, { &dstar_air_mode, false },
+	};
+	static __typeof__(chip.log) plain;
+	dm32_radio.set_mode(RADIO_MODE_DMR);
+	session(NULL, false);
+	chip.logging = true;
+	chip.n = 0;
+	session(NULL, false);
+	int plain_n = chip.n;
+	memcpy(plain, chip.log, sizeof plain);
+	CHECK(plain_n > 100 && plain_n < (int)(sizeof plain / sizeof plain[0]));
+	for (unsigned i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+		bool air = modes[i].air && chip.newer;
+		chip.n = 0;
+		session(&modes[i].mode->profile, air);
+		// Without words of its own the session changes no write at all
+		bool same = chip.n == plain_n && memcmp(plain, chip.log, sizeof plain[0] * (size_t)plain_n) == 0;
+		if (same == air) {
+			printf("FAIL: %s, %d writes against %d\n", modes[i].mode->name, chip.n, plain_n);
+			failures++;
+		}
+	}
+	chip.logging = false;
+	dm32_radio.set_mode(RADIO_MODE_FM);
+	CHECK(dm32_radio.rx(SIMPLEX, RADIO_BW_12K5, NULL));
+	SETTLED();
+}
+
 static void life(bool newer)
 {
 	static const subtone_t ctcss = { TONE_CTCSS, 1000 }, dcs = { TONE_DCS, 023 };
@@ -311,6 +458,8 @@ static void life(bool newer)
 	dm32_radio.set_mode(RADIO_MODE_FM);
 	CHECK(dm32_radio.rx(SIMPLEX, RADIO_BW_12K5, NULL));
 	SETTLED();
+
+	sessions();
 
 	// Nothing after start-up writes 0x7D and GPIO 5; the classic section never writes 0x24
 	CHECK(chip.writes[0x7D] == boot_7d && chip.writes[0x33] == boot_33 && chip.writes[0x34] == boot_34);

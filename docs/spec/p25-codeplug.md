@@ -140,7 +140,9 @@ control channel. Body:
 | 16 | 1 | Channel type: 0 FDMA, 1 TDMA |
 | 17 | 1 | TDMA: slots per carrier (0 = 2) |
 
-A grant on a TDMA identifier is recognized and reported; its voice is not decoded.
+A group call granted on a two-slot TDMA identifier is played by a build with `CONFIG_P25_PHASE2`, receive only
+([p25-trunking.md](p25-trunking.md) 10). Any other grant on a TDMA identifier is recognized and reported, not followed.
+Phase 2 adds nothing to the codeplug.
 
 ## 4. Trunked channel (kind 3)
 
