@@ -215,7 +215,7 @@ HOME_EN = """<section class="wrap home-section" aria-labelledby="guides-title" i
 	<div class="home-tools home-guides">
 		<a class="tool-card" href="{r}guides/how-to-flash-dm-32uv/"><h3>How to flash the DM-32UV</h3><p>Back up, install and verify in about five minutes, with a video.</p><span class="tool-arrow" aria-hidden="true">→</span></a>
 		<a class="tool-card" href="{r}guides/program-dm-32uv-cps/"><h3>Program it with the free CPS</h3><p>Channels, zones, talkgroups, RadioReference and RadioID imports.</p><span class="tool-arrow" aria-hidden="true">→</span></a>
-		<a class="tool-card" href="{r}guides/dm-32uv-p25-dmr-trunking/"><h3>P25 and DMR trunking</h3><p>Follow a P25 Phase 1 or Connect Plus system from its control channel.</p><span class="tool-arrow" aria-hidden="true">→</span></a>
+		<a class="tool-card" href="{r}guides/dm-32uv-p25-dmr-trunking/"><h3>P25 and DMR trunking</h3><p>Follow a P25 Phase I, P25 Phase II or Connect Plus system from its control channel.</p><span class="tool-arrow" aria-hidden="true">→</span></a>
 		<a class="tool-card" href="{r}guides/dm-32uv-aprs-map/"><h3>APRS street map</h3><p>Every station you hear, on a real map on the radio.</p><span class="tool-arrow" aria-hidden="true">→</span></a>
 		<a class="tool-card" href="{r}guides/dm-32uv-fire-tones-mdc1200/"><h3>Fire tones and MDC-1200</h3><p>Quick Call II paging alerts and MDC-1200 caller ID.</p><span class="tool-arrow" aria-hidden="true">→</span></a>
 		<a class="tool-card" href="{r}compare/"><h3>Firmware compared</h3><p>Stock, N2UGS, WaveX, RadioFoundry and more, side by side.</p><span class="tool-arrow" aria-hidden="true">→</span></a>

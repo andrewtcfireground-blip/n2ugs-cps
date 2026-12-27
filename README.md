@@ -3,12 +3,13 @@
 **Open it in your browser: <https://www.flashmydm32.com/>**
 
 A free, open-source **web flasher and codeplug editor for the Baofeng DM-32UV** (also sold as the **DM-32**), and
-the **N2UGS firmware** it installs: P25 and DMR trunking, NXDN, D-STAR, M17 with text messages, YSF, AM airband, DTMF
+the **N2UGS firmware** it installs: P25 Phase I, P25 Phase II and DMR trunking, NXDN, D-STAR, M17 with text messages, YSF, AM airband, DTMF
 signaling, receive-only listening up to 1120 MHz and an APRS street map on the radio. Everything runs in Chrome or Edge on Windows, macOS, Linux or ChromeOS, over the radio's USB programming
 cable, with nothing to install. Your radio's data, backups and files never leave your computer.
 
-**Latest firmware: N2UGS Firmware 2026.12.20-cp30-n2ugs** — M17 voice and messaging, DTMF signaling, a pager-style
-fire tone alert, a new 9-tile menu and receive-only listening up to 1120 MHz (700/800/900 MHz, experimental). The site shows what changed in a *What's new* window after each release.
+**Latest firmware: N2UGS Firmware 2026.12.27-cp37-n2ugs** — **P25 Phase II (TDMA) trunking is here**: P25 Trunking
+channels now follow Phase II voice calls and control channels. Receive only and experimental: it has been tested with
+simulated signals, not yet on a live system. The site shows what changed in a *What's new* window after each release.
 
 ![The N2UGS CPS home page](.github/screenshots/home-page.png)
 
@@ -55,6 +56,11 @@ picture. It only reads the screen. Based on EasyDV's by OE4JHW.
 - A **SITE** marker in the status bar on trunked channels. It stays on when the radio is locked to the control
   channel and blinks while it is hunting.
 - The N2UGS start screen
+- **New in cp37:**
+  - **P25 Phase II (TDMA) trunking**, receive only and experimental. Same codeplug, and Home shows "P25 P2"
+  - **Echo correction for P25 Phase I simulcast** systems, meant to make garbled calls clearer
+  - Better **P25 and NXDN receive settings on newer radios** (`rf B` in Tools > Diagnostics)
+  - A faster **screen mirror**
 - **New in cp30:**
   - **M17 voice receive** with a fixed-point Codec 2 decoder, 3 to 4 times faster; M17 status on the WaveX Home
   - **M17 messaging** in the Messages inbox shared with APRS, and **text with voice** (your status text on every call)

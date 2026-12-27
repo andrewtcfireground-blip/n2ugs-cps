@@ -37,7 +37,7 @@ FAQ = {'en': [('Is there free programming software for the Baofeng DM-32UV?',
         ('Does N2UGS Firmware work on the newer DM-32UV with stock firmware DM32.NRFB.01.050?',
          "Yes. Newer DM-32UVs ship with DM32.NRFB.01.050 and a revised RF section whose FD6818 needs a different set-up. The firmware detects which RF section is fitted every time it starts, and the flasher recognizes the 050 build, so DMR voice works too. AM airband receive is not available on the newer section yet. Don't load Baofeng's older firmware files (046 to 049) on these radios: they leave the receiver dead."),
         ('What does N2UGS Firmware add to the DM-32UV?',
-         'P25 with trunking, DMR Tier III / Connect Plus trunking, NXDN, D-STAR, M17 and YSF voice, M17 text messages, '
+         'P25 with Phase I and Phase II trunking (Phase II receive only, experimental), DMR Tier III / Connect Plus trunking, NXDN, D-STAR, M17 and YSF voice, M17 text messages, '
          'DTMF signaling, AM airband receive, receive-only listening up to 1120 MHz, APRS with a street map on the radio, MDC-1200 caller ID, fire tone paging, scan lists and '
          'roaming. The radio keeps its calibration.'),
         ('Can I go back to the original Baofeng firmware?',
@@ -69,7 +69,7 @@ FAQ = {'en': [('Is there free programming software for the Baofeng DM-32UV?',
         ('¿Funciona el firmware N2UGS en el DM-32UV nuevo con el firmware de fábrica DM32.NRFB.01.050?',
          'Sí. Los DM-32UV nuevos vienen con DM32.NRFB.01.050 y una sección de RF revisada cuyo FD6818 necesita otra configuración. El firmware detecta qué sección de RF tiene la radio cada vez que arranca, y el instalador reconoce la versión 050, así que la voz DMR también funciona. La recepción AM de banda aérea aún no está disponible en la sección nueva. No cargues en estas radios los archivos de firmware antiguos de Baofeng (046 a 049): dejan el receptor sin funcionar.'),
         ('¿Qué añade el firmware N2UGS al DM-32UV?',
-         'P25 con troncales, troncales DMR Tier III / Connect Plus, voz NXDN, D-STAR, M17 y YSF, mensajes de texto M17, '
+         'P25 con troncales Phase I y Phase II (Phase II solo recepción, experimental), troncales DMR Tier III / Connect Plus, voz NXDN, D-STAR, M17 y YSF, mensajes de texto M17, '
          'señalización DTMF, recepción AM de aviación, escucha solo en recepción hasta 1120 MHz, APRS con un mapa de calles en la radio, identificador MDC-1200, avisos con tonos de bomberos, '
          'listas de escaneo y roaming. La radio conserva su calibración.'),
         ('¿Puedo volver al firmware original de Baofeng?',
@@ -94,7 +94,7 @@ FAQ = {'en': [('Is there free programming software for the Baofeng DM-32UV?',
          'GitHub, con el informe que ofrece el flasher.')]}
 
 PAGES = {('en', ''): {'title': 'Baofeng DM-32UV Firmware & Free CPS in Your Browser · N2UGS',
-              'desc': 'Free, open-source firmware and CPS for the Baofeng DM-32UV (DM-32): P25 and DMR trunking, '
+              'desc': 'Free, open-source firmware and CPS for the Baofeng DM-32UV (DM-32): P25 Phase I/II and DMR trunking, '
                       'NXDN, D-STAR, M17, YSF and an APRS map. Runs in Chrome or Edge.'},
  ('en', 'flash/'): {'title': 'DM-32UV Firmware Flasher: Install, Update and Back Up · N2UGS',
                     'desc': 'Install or update N2UGS Firmware on the Baofeng DM-32UV from your browser. It backs up '
@@ -105,7 +105,7 @@ PAGES = {('en', ''): {'title': 'Baofeng DM-32UV Firmware & Free CPS in Your Brow
                                'talkgroups, contacts, P25 and DMR trunking, the DMR ID database and APRS maps. No install.',
                        'crumb': 'Codeplug editor'},
  ('es', ''): {'title': 'Firmware y CPS gratis para el Baofeng DM-32UV · N2UGS',
-              'desc': 'Firmware y CPS libres y gratis para el Baofeng DM-32UV (DM-32): troncales P25 y DMR, NXDN, '
+              'desc': 'Firmware y CPS libres y gratis para el Baofeng DM-32UV (DM-32): troncales P25 Phase I/II y DMR, NXDN, '
                       'D-STAR, M17, YSF y mapa APRS. En Chrome o Edge.'},
  ('es', 'flash/'): {'title': 'Flasher del DM-32UV: instalar, actualizar y respaldar · N2UGS',
                     'desc': 'Instala o actualiza el firmware N2UGS en el Baofeng DM-32UV desde el navegador. '

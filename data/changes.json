@@ -2,6 +2,132 @@
  "about": "What's new, newest first. The site shows the first entry once to each visitor (static/js/whatsnew.js); the What's new button shows it again. Add an entry with each firmware or CPS release.",
  "releases": [
   {
+   "id": "2026.12.27-cp37",
+   "date": "2026-12-27",
+   "firmware": "2026.12.27-cp37-n2ugs",
+   "cps": "2026.12.23",
+   "en": {
+    "title": "N2UGS Firmware cp37: P25 Phase II trunking is here",
+    "firmware": [
+     "P25 Phase II (TDMA) trunking, receive only and experimental: your P25 Trunking channels now follow Phase II voice calls and Phase II control channels. The codeplug stays the same, and Home shows \"P25 P2\".",
+     "P25 Phase I: echo correction for simulcast systems, meant to make garbled calls clearer.",
+     "Better P25 and NXDN receive settings on newer DM-32UV radios (Tools > Diagnostics shows rf B).",
+     "Faster screen mirror: only the parts of the screen that changed are sent."
+    ],
+    "note": "Phase II has been tested with simulated signals, not yet on a live system. If you have one near you, try it and tell us on Discord how it works. The radio never transmits on Phase II, and encrypted calls aren't played."
+   },
+   "es": {
+    "title": "Firmware N2UGS cp37: llegó la troncalización P25 Phase II",
+    "firmware": [
+     "Troncalización P25 Phase II (TDMA), solo recepción y experimental: tus canales P25 Trunking ahora siguen las llamadas de voz y los canales de control Phase II. El codeplug no cambia y la pantalla de Inicio muestra \"P25 P2\".",
+     "P25 Phase I: corrección de eco para sistemas simulcast, pensada para que se entiendan mejor las llamadas distorsionadas.",
+     "Mejores ajustes de recepción de P25 y NXDN en las DM-32UV más nuevas (Tools > Diagnostics muestra rf B).",
+     "Espejo de pantalla más rápido: solo se envían las partes de la pantalla que cambiaron."
+    ],
+    "note": "Phase II se probó con señales simuladas, todavía no en un sistema real. Si tienes uno cerca, pruébalo y cuéntanos en Discord cómo funciona. La radio nunca transmite en Phase II y las llamadas cifradas no se reproducen."
+   },
+   "pl": {
+    "title": "N2UGS Firmware cp37: jest tranking P25 Phase II",
+    "firmware": [
+     "Tranking P25 Phase II (TDMA), tylko odbiór, eksperymentalny: kanały P25 Trunking śledzą teraz rozmowy głosowe i kanały kontrolne Phase II. Codeplug pozostaje bez zmian, a ekran główny pokazuje \"P25 P2\".",
+     "P25 Phase I: korekcja echa w systemach simulcast, która ma poprawić zrozumiałość zniekształconych rozmów.",
+     "Lepsze ustawienia odbioru P25 i NXDN w nowszych DM-32UV (Tools > Diagnostics pokazuje rf B).",
+     "Szybszy podgląd ekranu: wysyłane są tylko zmienione części ekranu."
+    ],
+    "note": "Phase II sprawdzono na sygnałach symulowanych, jeszcze nie w działającym systemie. Jeśli masz taki system w pobliżu, wypróbuj i napisz na Discordzie, jak działa. Radio nigdy nie nadaje w Phase II, a rozmowy szyfrowane nie są odtwarzane."
+   },
+   "fr": {
+    "title": "Firmware N2UGS cp37 : le trunking P25 Phase II est là",
+    "firmware": [
+     "Trunking P25 Phase II (TDMA), réception seule et expérimental : vos canaux P25 Trunking suivent maintenant les appels vocaux et les canaux de contrôle Phase II. Le codeplug ne change pas et l'écran d'accueil affiche « P25 P2 ».",
+     "P25 Phase I : correction d'écho pour les systèmes simulcast, destinée à rendre plus clairs les appels déformés.",
+     "Meilleurs réglages de réception P25 et NXDN sur les DM-32UV récentes (Tools > Diagnostics affiche rf B).",
+     "Miroir d'écran plus rapide : seules les parties modifiées de l'écran sont envoyées."
+    ],
+    "note": "Phase II a été testé avec des signaux simulés, pas encore sur un système réel. Si vous en avez un près de chez vous, essayez et dites-nous sur Discord ce que cela donne. La radio n'émet jamais en Phase II et les appels chiffrés ne sont pas lus."
+   },
+   "ru": {
+    "title": "N2UGS Firmware cp37: появился транкинг P25 Phase II",
+    "firmware": [
+     "Транкинг P25 Phase II (TDMA), только приём, экспериментально: каналы P25 Trunking теперь следят за голосовыми вызовами и каналами управления Phase II. Кодплаг не меняется, на главном экране видно \"P25 P2\".",
+     "P25 Phase I: коррекция эха для систем simulcast, которая должна сделать искажённые вызовы разборчивее.",
+     "Улучшены настройки приёма P25 и NXDN на новых DM-32UV (Tools > Diagnostics показывает rf B).",
+     "Более быстрое зеркало экрана: передаются только изменившиеся части экрана."
+    ],
+    "note": "Phase II проверен на смоделированных сигналах, но ещё не в реальной системе. Если такая система есть рядом с вами, попробуйте и напишите в Discord, как она работает. Рация никогда не передаёт в Phase II, а зашифрованные вызовы не воспроизводятся."
+   },
+   "de": {
+    "title": "N2UGS Firmware cp37: P25-Phase-II-Bündelfunk ist da",
+    "firmware": [
+     "P25-Phase-II-Bündelfunk (TDMA), nur Empfang und experimentell: Ihre P25-Trunking-Kanäle folgen jetzt Phase-II-Sprachrufen und Phase-II-Steuerkanälen. Der Codeplug bleibt gleich, und der Startbildschirm zeigt „P25 P2“.",
+     "P25 Phase I: Echokorrektur für Simulcast-Systeme, die verzerrte Rufe verständlicher machen soll.",
+     "Bessere Empfangseinstellungen für P25 und NXDN bei neueren DM-32UV (Tools > Diagnostics zeigt rf B).",
+     "Schnellere Bildschirmspiegelung: Es werden nur die geänderten Teile des Bildschirms gesendet."
+    ],
+    "note": "Phase II wurde mit simulierten Signalen getestet, noch nicht an einem echten System. Wenn es eines in Ihrer Nähe gibt, probieren Sie es aus und schreiben Sie uns auf Discord, wie es läuft. Das Funkgerät sendet nie in Phase II, und verschlüsselte Rufe werden nicht wiedergegeben."
+   },
+   "it": {
+    "title": "Firmware N2UGS cp37: arriva il trunking P25 Phase II",
+    "firmware": [
+     "Trunking P25 Phase II (TDMA), solo ricezione e sperimentale: i tuoi canali P25 Trunking ora seguono le chiamate vocali e i canali di controllo Phase II. Il codeplug non cambia e la schermata Home mostra \"P25 P2\".",
+     "P25 Phase I: correzione dell'eco per i sistemi simulcast, pensata per rendere più chiare le chiamate distorte.",
+     "Migliori impostazioni di ricezione P25 e NXDN sulle DM-32UV più recenti (Tools > Diagnostics mostra rf B).",
+     "Mirror dello schermo più veloce: vengono inviate solo le parti dello schermo cambiate."
+    ],
+    "note": "Phase II è stato provato con segnali simulati, non ancora su un sistema reale. Se ne hai uno vicino, provalo e raccontaci su Discord come va. La radio non trasmette mai in Phase II e le chiamate cifrate non vengono riprodotte."
+   },
+   "pt": {
+    "title": "N2UGS Firmware cp37: chegou a troncalização P25 Phase II",
+    "firmware": [
+     "Troncalização P25 Phase II (TDMA), somente recepção e experimental: seus canais P25 Trunking agora seguem chamadas de voz e canais de controle Phase II. O codeplug não muda e a tela inicial mostra \"P25 P2\".",
+     "P25 Phase I: correção de eco para sistemas simulcast, feita para deixar mais claras as chamadas distorcidas.",
+     "Melhores ajustes de recepção de P25 e NXDN nos DM-32UV mais novos (Tools > Diagnostics mostra rf B).",
+     "Espelho de tela mais rápido: só são enviadas as partes da tela que mudaram."
+    ],
+    "note": "O Phase II foi testado com sinais simulados, ainda não em um sistema real. Se houver um perto de você, experimente e conte no Discord como funciona. O rádio nunca transmite em Phase II e chamadas criptografadas não são reproduzidas."
+   },
+   "sr": {
+    "title": "N2UGS Firmware cp37: stigao je P25 Phase II trunking",
+    "firmware": [
+     "P25 Phase II (TDMA) trunking, samo prijem i eksperimentalno: vaši P25 Trunking kanali sada prate Phase II govorne pozive i Phase II kontrolne kanale. Codeplug ostaje isti, a početni ekran prikazuje \"P25 P2\".",
+     "P25 Phase I: korekcija eha za simulcast sisteme, namenjena da izobličeni pozivi budu razumljiviji.",
+     "Bolja podešavanja prijema za P25 i NXDN na novijim DM-32UV (Tools > Diagnostics prikazuje rf B).",
+     "Brže preslikavanje ekrana: šalju se samo delovi ekrana koji su se promenili."
+    ],
+    "note": "Phase II je testiran simuliranim signalima, još ne na stvarnom sistemu. Ako imate takav sistem u blizini, probajte i javite nam na Discordu kako radi. Radio nikada ne emituje u Phase II, a šifrovani pozivi se ne reprodukuju."
+   },
+   "el": {
+    "title": "N2UGS Firmware cp37: ήρθε το trunking P25 Phase II",
+    "firmware": [
+     "Trunking P25 Phase II (TDMA), μόνο λήψη και πειραματικό: τα κανάλια P25 Trunking παρακολουθούν πλέον φωνητικές κλήσεις και κανάλια ελέγχου Phase II. Το codeplug μένει ίδιο και η αρχική οθόνη δείχνει \"P25 P2\".",
+     "P25 Phase I: διόρθωση ηχούς για συστήματα simulcast, με στόχο πιο καθαρές τις παραμορφωμένες κλήσεις.",
+     "Καλύτερες ρυθμίσεις λήψης P25 και NXDN στα νεότερα DM-32UV (το Tools > Diagnostics δείχνει rf B).",
+     "Ταχύτερος κατοπτρισμός οθόνης: στέλνονται μόνο τα μέρη της οθόνης που άλλαξαν."
+    ],
+    "note": "Το Phase II έχει δοκιμαστεί με προσομοιωμένα σήματα, όχι ακόμη σε πραγματικό σύστημα. Αν υπάρχει ένα κοντά σας, δοκιμάστε το και πείτε μας στο Discord πώς λειτουργεί. Ο ασύρματος δεν εκπέμπει ποτέ σε Phase II και οι κρυπτογραφημένες κλήσεις δεν αναπαράγονται."
+   },
+   "fil": {
+    "title": "N2UGS Firmware cp37: narito na ang P25 Phase II trunking",
+    "firmware": [
+     "P25 Phase II (TDMA) trunking, receive lang at experimental: sinusundan na ng mga P25 Trunking channel mo ang mga Phase II voice call at Phase II control channel. Walang babaguhin sa codeplug, at \"P25 P2\" ang makikita sa Home.",
+     "P25 Phase I: echo correction para sa mga simulcast system, para mas malinaw sana ang mga garbled na call.",
+     "Mas magandang P25 at NXDN receive settings sa mga mas bagong DM-32UV (rf B ang nakalagay sa Tools > Diagnostics).",
+     "Mas mabilis na screen mirror: ang mga nagbagong bahagi lang ng screen ang ipinapadala."
+    ],
+    "note": "Nasubukan ang Phase II gamit ang simulated na signal, hindi pa sa totoong system. Kung may malapit sa iyo, subukan ito at ikuwento sa Discord kung paano gumana. Hindi kailanman nagta-transmit ang radyo sa Phase II, at hindi pinapatugtog ang mga encrypted na call."
+   },
+   "ms": {
+    "title": "N2UGS Firmware cp37: trunking P25 Phase II sudah tiba",
+    "firmware": [
+     "Trunking P25 Phase II (TDMA), terima sahaja dan eksperimental: saluran P25 Trunking anda kini mengikuti panggilan suara dan saluran kawalan Phase II. Codeplug tidak berubah, dan skrin utama memaparkan \"P25 P2\".",
+     "P25 Phase I: pembetulan gema untuk sistem simulcast, bertujuan menjadikan panggilan yang herot lebih jelas.",
+     "Tetapan penerimaan P25 dan NXDN yang lebih baik pada DM-32UV yang lebih baharu (Tools > Diagnostics memaparkan rf B).",
+     "Cermin skrin lebih pantas: hanya bahagian skrin yang berubah dihantar."
+    ],
+    "note": "Phase II telah diuji dengan isyarat simulasi, belum lagi pada sistem sebenar. Jika ada satu berhampiran anda, cubalah dan beritahu kami di Discord bagaimana ia berfungsi. Radio tidak pernah memancar pada Phase II, dan panggilan yang disulitkan tidak dimainkan."
+   }
+  },
+  {
    "id": "2026.12.25-cp36",
    "date": "2026-12-25",
    "firmware": "2026.12.25-cp36-n2ugs",

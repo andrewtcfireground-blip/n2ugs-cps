@@ -1,6 +1,6 @@
 # N2UGS CPS: free firmware and CPS for the Baofeng DM-32UV
 
-> Free, open-source firmware (N2UGS Firmware) and browser-based programming software for the Baofeng DM-32UV / DM-32 DMR handheld. Installs and programs from Chrome or Edge on Windows, macOS, Linux and ChromeOS. Adds P25 Phase 1 and DMR Tier III / Connect Plus trunking that follows the control channel, NXDN, D-STAR, M17, YSF, AM airband, an APRS street map, MDC-1200 and Quick Call II fire tone alerts. The installer never writes the bootloader, and the backup restores stock firmware.
+> Free, open-source firmware (N2UGS Firmware) and browser-based programming software for the Baofeng DM-32UV / DM-32 DMR handheld. Installs and programs from Chrome or Edge on Windows, macOS, Linux and ChromeOS. Adds P25 Phase 1, P25 Phase 2 (receive only, experimental, since cp37) and DMR Tier III / Connect Plus trunking that follows the control channel, NXDN, D-STAR, M17, YSF, AM airband, an APRS street map, MDC-1200 and Quick Call II fire tone alerts. The installer never writes the bootloader, and the backup restores stock firmware.
 
 ## Tools
 - [Web flasher](https://www.flashmydm32.com/flash/): back up, install, update and restore firmware

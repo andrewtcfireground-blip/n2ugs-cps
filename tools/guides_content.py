@@ -52,7 +52,7 @@ PAGES.append(dict(slug="guides", kind="hub", nav="All guides", crumb="Guides",
 </div>
 <h2 id="features">Features</h2>
 <div class="cards">
-<a class="card guide-card" href="{{root}}guides/dm-32uv-p25-dmr-trunking/"><h3>P25 and DMR trunking</h3><p class="small muted">Follow a P25 Phase 1 or DMR Tier III / Connect Plus system from its control channel, and pick talkgroups.</p></a>
+<a class="card guide-card" href="{{root}}guides/dm-32uv-p25-dmr-trunking/"><h3>P25 and DMR trunking</h3><p class="small muted">Follow a P25 Phase I, P25 Phase II or DMR Tier III / Connect Plus system from its control channel, and pick talkgroups.</p></a>
 <a class="card guide-card" href="{{root}}guides/dm-32uv-aprs-map/"><h3>APRS and the APRS Map</h3><p class="small muted">A street map on the radio with every station you hear, built from OpenStreetMap in the editor.</p></a>
 <a class="card guide-card" href="{{root}}guides/dm-32uv-fire-tones-mdc1200/"><h3>Fire tones and MDC-1200</h3><p class="small muted">Quick Call II paging alerts and MDC-1200 caller ID, decode and send.</p></a>
 </div>
@@ -181,17 +181,18 @@ PAGES.append(dict(slug="guides/program-dm-32uv-cps", nav="Program it with the fr
 
 # ------------------------------------------------------------------ trunking
 PAGES.append(dict(slug="guides/dm-32uv-p25-dmr-trunking", nav="P25 and DMR trunking", crumb="P25 and DMR trunking",
-	title="P25 and DMR Trunking on the Baofeng DM-32UV (Connect Plus, Tier III)",
+	title="P25 Phase 1 & 2 and DMR Trunking on the Baofeng DM-32UV",
 	h1="P25 and DMR trunking on the Baofeng DM-32UV",
-	desc="Set up P25 Phase 1 and DMR Tier III / Connect Plus trunking on a Baofeng DM-32UV with N2UGS Firmware: control channels, talkgroups, RadioReference import and listen-only scanning.",
+	desc="Set up P25 Phase 1, P25 Phase 2 and DMR Tier III / Connect Plus trunking on a Baofeng DM-32UV with N2UGS Firmware: control channels, talkgroups, RadioReference import and listen-only scanning.",
 	image="radio-screens", read="7 min", proficiency="Intermediate",
 	related=["guides/program-dm-32uv-cps", "guides/how-to-flash-dm-32uv", "compare"],
-	faq=[("Does the DM-32UV do P25 trunking?", "With N2UGS Firmware, yes: P25 Phase 1 trunking on VHF and UHF control channels. The radio follows the control channel instead of scanning voice frequencies. Stock Baofeng firmware has no P25."),
+	faq=[("Does the DM-32UV do P25 trunking?", "With N2UGS Firmware, yes: P25 Phase I and Phase II trunking on VHF and UHF control channels. The radio follows the control channel instead of scanning voice frequencies. Stock Baofeng firmware has no P25."),
+		("Does the DM-32UV do P25 Phase II (Phase 2, TDMA)?", "Yes, since N2UGS Firmware cp37: it follows Phase II voice calls and control channels on trunked systems. It is receive only and experimental, tested with simulated signals and not yet on a live system. Encrypted calls aren't played."),
 		("Can it follow 700 or 800 MHz systems?", "Not reliably yet. Since cp30 the radio receives 700 and 800 MHz, but only as an experimental receive-only extension with reduced sensitivity, and following a control channel there hasn't been tested. VHF and UHF systems are the ones known to work."),
 		("Is Connect Plus supported?", "Yes. DMR Tier III trunking in N2UGS Firmware includes following a Connect Plus system from its control channel. Capacity Plus, Linked Capacity Plus and Hytera XPT work differently and aren't the same as Tier III."),
 		("Can I just listen without registering?", "Yes. Mark the trunked channel Listen only: the radio works as a scanner and never registers or transmits on the system."),
 		("Can I import a system from RadioReference?", "P25 trunked systems, yes: the editor imports the sites, control channels and talkgroups, with a zone for each heading. DMR trunked system pages aren't supported by the importer yet.")],
-	body=f"""<p class="lead">N2UGS Firmware lets the DM-32UV follow a trunked system the way a scanner does: it locks onto the control channel and goes wherever the system sends the call, instead of scanning a list of voice frequencies. It supports P25 Phase 1 trunking and DMR Tier III, including Connect Plus.</p>
+	body=f"""<p class="lead">N2UGS Firmware lets the DM-32UV follow a trunked system the way a scanner does: it locks onto the control channel and goes wherever the system sends the call, instead of scanning a list of voice frequencies. It supports P25 Phase I and Phase II trunking and DMR Tier III, including Connect Plus.</p>
 {fig("radio-screens", "N2UGS Firmware screens: APRS Map, APRS Track, light map, the app menu and a trunked DMR channel with the SITE marker", "Far right: a trunked channel. The green SITE marker means the radio is locked to the control channel.")}
 <h2 id="how">How following the control channel works</h2>
 <p>A trunked system announces each call on its control channel: which talkgroup, on which voice frequency. The radio listens to the control channel, and when a call for one of your talkgroups starts, it tunes to the voice frequency for that call and comes back when it ends. The <strong>SITE</strong> marker in the status bar stays on while the radio is locked to the control channel and blinks while it's hunting.</p>
@@ -205,12 +206,21 @@ PAGES.append(dict(slug="guides/dm-32uv-p25-dmr-trunking", nav="P25 and DMR trunk
 <li><strong>Choose Listen only</strong> if you only want to monitor: the radio never registers or transmits. For DMR Tier III on a system you're allowed to use, <em>Register for its talk groups</em> tells the system which talkgroups you listen to so their calls reach your site.</li>
 <li>Check <strong>Problems</strong>, then <strong>Write to Radio</strong>.</li>
 </ol>
+<h2 id="phase-2">P25 Phase II (Phase 2, TDMA)</h2>
+<p>Since cp37, a <em>P25 Trunking</em> channel also follows <strong>Phase II</strong>: voice calls the system sends to a Phase II (TDMA) channel, and Phase II control channels. There's nothing new to set up. Use the same system, control channels and talkgroups as before, and update the firmware.</p>
+<div class="op-shots"><figure><img src="{{root}}static/img/screens/cp37/home-p25-phase2.png" width="220" height="310" alt="The Home screen during a P25 Phase II call: the P25 P2 label, the caller ID and the talkgroup" loading="lazy" decoding="async"><figcaption>A Phase II call: P25 P2</figcaption></figure></div>
+<ul>
+<li>Home shows <strong>P25 P2</strong> while the radio is on a Phase II channel, and <strong>P25</strong> on Phase I. The Tactical style's simple layout doesn't show the mode.</li>
+<li>It's <strong>receive only</strong>: the radio never transmits on Phase II. Encrypted calls aren't played.</li>
+<li>It's <strong>experimental</strong>. It was tested with simulated signals, not yet on a live system. If there's a Phase II system near you, tell us on <a href="https://github.com/einsteine77/n2ugs-cps/issues">GitHub</a> or Discord what you hear.</li>
+<li>On Phase I <strong>simulcast</strong> systems, cp37 also adds echo correction, meant to make garbled calls clearer.</li>
+</ul>
 <h2 id="talkgroups">Picking one talkgroup</h2>
 <p>On a listen-only trunked channel, press <kbd>Up</kbd> or <kbd>Down</kbd> for the list of monitored talkgroups and pick one to listen to on its own. The Home screen's status card shows the talkgroup you're monitoring, or the one a call lands on.</p>
 <h2 id="limits">Limits</h2>
 <ul>
 <li>VHF and UHF are the tested bands. Since cp30 the radio also receives 700 and 800 MHz (receive only, experimental, reduced sensitivity); trunking there is untested, and Home shows "No lock on this frequency" if the receiver can't tune it.</li>
-<li>P25 Phase 1. Phase 2 (TDMA) systems aren't followed.</li>
+<li>P25 Phase I and Phase II. Phase II (Phase 2, TDMA) is receive only.</li>
 <li>Capacity Plus, Linked Capacity Plus and Hytera XPT aren't DMR Tier III and work differently.</li>
 <li>Transmit only on systems and talkgroups you are authorized to use. Listen only is the right setting for scanning public safety and business systems.</li>
 </ul>
@@ -359,16 +369,16 @@ PAGES.append(dict(slug="compare", nav="Firmware compared", crumb="DM-32UV firmwa
 	published="2026-12-13", image="radio-screens", read="8 min",
 	related=["guides/how-to-flash-dm-32uv", "guides/dm-32uv-p25-dmr-trunking", "guides/dm-32-vs-dm-32uv-vs-uv-32"],
 	desc="Every firmware and CPS option for the Baofeng DM-32UV side by side: stock Baofeng, N2UGS, WaveX, RadioFoundry, NXDN-P25-DM32, OpenDMR, OpenGD77 and NeonPlug. Modes, trunking, install and license.",
-	faq=[("What is the best firmware for the Baofeng DM-32UV?", "It depends on what you need. For trunking that follows the control channel (P25 Phase 1 and DMR Tier III / Connect Plus), MDC-1200, fire tone paging and an APRS street map, with a browser flasher and CPS, N2UGS Firmware is built for that. WaveX focuses on a phone-style interface with apps; RadioFoundry is one codebase for several radios. Every open firmware on this page installs without Baofeng's software and can be reversed."),
+	faq=[("What is the best firmware for the Baofeng DM-32UV?", "It depends on what you need. For trunking that follows the control channel (P25 Phase I and Phase II, and DMR Tier III / Connect Plus), MDC-1200, fire tone paging and an APRS street map, with a browser flasher and CPS, N2UGS Firmware is built for that. WaveX focuses on a phone-style interface with apps; RadioFoundry is one codebase for several radios. Every open firmware on this page installs without Baofeng's software and can be reversed."),
 		("Is custom DM-32UV firmware safe?", "The open firmware projects on this page say their installers leave the radio's update mode or bootloader alone, so stock firmware can be reinstalled. Always keep the backup your flasher makes."),
-		("Which DM-32UV firmware supports P25?", "N2UGS Firmware, WaveX, RadioFoundry and NXDN-P25-DM32 all list P25. N2UGS Firmware follows P25 Phase 1 trunked systems from the control channel. OpenDMR lists P25 simplex group calls only.")],
+		("Which DM-32UV firmware supports P25?", "N2UGS Firmware, WaveX, RadioFoundry and NXDN-P25-DM32 all list P25. N2UGS Firmware follows P25 Phase I and Phase II trunked systems from the control channel (Phase II is receive only and experimental). OpenDMR lists P25 simplex group calls only.")],
 	body="""<p class="lead">The DM-32UV has more firmware choices than most handhelds. This page lists them side by side, with what each project says about itself. It's written by the maintainer of N2UGS Firmware, so the N2UGS row is highlighted, and everything about the other projects links to their own pages (checked December 2026).</p>
 <div class="tldr"><p><strong>Short answer:</strong> want P25 and DMR trunking that follows the control channel, MDC-1200, fire tone alerts and an APRS street map, all installed and programmed from the browser? That's what <a href="{root}guides/how-to-flash-dm-32uv/">N2UGS Firmware</a> is built for. Want phone-style apps, games and wide receive? Look at WaveX. Want one firmware across several radio models? RadioFoundry.</p></div>
 <div class="notice info"><p><strong>Try them from here.</strong> The <a href="{root}flash/">N2UGS web flasher</a> can also install the latest NXDN-P25-DM32 and WaveX releases. Pick them under <em>Firmware</em> on the Firmware step. Each image is downloaded from the project's own GitHub repository and checked against its SHA-256. The flasher makes the same backup first, never writes the bootloader, and can always put N2UGS Firmware or Baofeng's firmware back. For WaveX it converts the voice codec into WaveX's own slot format.</p></div>
 <h2 id="table">At a glance</h2>
 <table><thead><tr><th>Project</th><th>What it is</th><th>Digital modes</th><th>Trunking</th><th>Install</th><th>License</th></tr></thead><tbody>
 <tr><td>Stock Baofeng</td><td>Factory firmware + Windows CPS</td><td>DMR</td><td>No</td><td>Baofeng's Windows tools</td><td>Proprietary</td></tr>
-<tr class="us"><td><strong>N2UGS Firmware</strong> (this site)</td><td>Firmware + browser flasher + browser CPS</td><td>DMR, P25, NXDN, D-STAR, M17 with text messages, YSF with WIRES-X room control (experimental)</td><td>P25 Phase 1 and DMR Tier III / Connect Plus, following the control channel</td><td>Browser (Chrome/Edge)</td><td>GPL-3.0 firmware, MIT site</td></tr>
+<tr class="us"><td><strong>N2UGS Firmware</strong> (this site)</td><td>Firmware + browser flasher + browser CPS</td><td>DMR, P25, NXDN, D-STAR, M17 with text messages, YSF with WIRES-X room control (experimental)</td><td>P25 Phase I and Phase II (Phase II receive only, experimental) and DMR Tier III / Connect Plus, following the control channel</td><td>Browser (Chrome/Edge)</td><td>GPL-3.0 firmware, MIT site</td></tr>
 <tr><td>WaveX</td><td>Firmware with a phone-style app interface</td><td>DMR, P25, NXDN, YSF with WIRES-X, M17, D-STAR, dPMR</td><td>P25 Phase 1 and DMR Tier III, receive</td><td>Browser</td><td>GPL-3.0</td></tr>
 <tr><td>RadioFoundry</td><td>One firmware for several DMR radios + web installer and editor</td><td>DMR, P25, NXDN on the DM-32UV</td><td>P25 (Phase 1; Phase 2 receive)</td><td>Browser</td><td>MIT</td></tr>
 <tr><td>NXDN-P25-DM32</td><td>Multimode firmware + web CPS and flasher</td><td>DMR, P25, NXDN, M17, YSF, D-STAR</td><td>P25, DMR Tier III and NXDN Type-C listed, not yet tested on a real system per the project</td><td>Browser (Chrome/Edge)</td><td>GPL-3.0</td></tr>
@@ -379,7 +389,7 @@ PAGES.append(dict(slug="compare", nav="Firmware compared", crumb="DM-32UV firmwa
 <h2 id="n2ugs">N2UGS Firmware</h2>
 <p>Built on Open25-DM32, lyra XE1POC's P25 and NXDN work, RadioFoundry's flasher and editor, and W2WFP's RadioWorks features. What it adds:</p>
 <ul>
-<li><strong>Trunking that follows the control channel:</strong> P25 Phase 1 and DMR Tier III / Connect Plus, with a listen-only scanner mode, talkgroup picking, and a SITE lock marker. <a href="{root}guides/dm-32uv-p25-dmr-trunking/">Guide</a>.</li>
+<li><strong>Trunking that follows the control channel:</strong> P25 Phase I, P25 Phase II (receive only, experimental) and DMR Tier III / Connect Plus, with a listen-only scanner mode, talkgroup picking, and a SITE lock marker. <a href="{root}guides/dm-32uv-p25-dmr-trunking/">Guide</a>.</li>
 <li><strong>APRS street map</strong> on the radio, built from OpenStreetMap in the editor. <a href="{root}guides/dm-32uv-aprs-map/">Guide</a>.</li>
 <li><strong>MDC-1200</strong> caller ID decode and send, and <strong>Quick Call II fire tone alerts</strong>. <a href="{root}guides/dm-32uv-fire-tones-mdc1200/">Guide</a>.</li>
 <li><strong>M17 voice and messaging</strong> (cp30): a fast voice decoder, text messages in the Messages inbox shared with APRS, and status text with every call.</li>
@@ -408,7 +418,7 @@ PAGES.append(dict(slug="compare", nav="Firmware compared", crumb="DM-32UV firmwa
 <li><strong>Scanner use (trunked public safety or business systems):</strong> N2UGS Firmware's control-channel following and listen-only mode.</li>
 <li><strong>Fire/EMS members:</strong> N2UGS Firmware for Quick Call II alerts and MDC-1200.</li>
 <li><strong>Phone-style apps, games and wide receive:</strong> WaveX.</li>
-<li><strong>P25 Phase 2 trunked receive:</strong> RadioFoundry lists it; N2UGS Firmware follows Phase 1 only.</li>
+<li><strong>P25 Phase 2 trunked receive:</strong> N2UGS Firmware (since cp37, experimental) and RadioFoundry both list it.</li>
 <li><strong>Several radio models, one firmware:</strong> RadioFoundry.</li>
 <li><strong>Keep stock, better CPS:</strong> NeonPlug.</li>
 <li><strong>Not sure?</strong> Try one: the <a href="{root}flash/">flasher</a> installs N2UGS Firmware, NXDN-P25-DM32 or WaveX, and Restore takes you back.</li>
