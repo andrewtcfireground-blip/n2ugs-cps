@@ -25,6 +25,8 @@ import { u16, u32, put16, put32, sameBytes, sameValue, nameCheck } from "./modeb
 import { SCRAMBLER_ALG, SCRAMBLER_SEED_MAX } from "./mode_nxdn.js";
 
 export const MODE_KEY = { system: 0x0100, entry: 0x0200, secret: 0x0300, tag: 0x0400, setting: 0x0A00 };
+// One metadata key per channel, 1-1024. The four 256-key blocks 0x0B00-0x0EFF are reserved for this family.
+export const KEYWORD_WATCH_BASE = 0x0B00, KEYWORD_WATCH_LIMIT = 1024;
 export const MODE_LIMITS = { systems: 255, entries: 256, tags: 1024, name: 16 };
 export const TAG = { tx: 0x01, baseOwn: 0x02, fallback: 0x04, reserved: 0x08 };
 export const SYS = { needsKey: 0x01, tx: 0x02 };
@@ -136,6 +138,8 @@ export function decodeModes(m, b) {
 	}
 	for (const c of m.channels) {
 		c.kind = 0;
+		const watch = getValue(entries, KEYWORD_WATCH_BASE + c.number - 1);
+		c.keywordWatch = !!(watch && watch.length === 3 && watch[0] === 1 && u16(watch, 1) === nameCheck(c.name));
 		const raw = getValue(entries, MODE_KEY.tag + c.number - 1), t = decodeTag(raw);
 		if (!tagLive(t, c)) continue;
 		const mod = kindRow(t.kind)?.module;
@@ -368,6 +372,25 @@ export function modeEntries(m, entries, baseNames = () => new Map()) {
 		if (fb.chan) flags |= TAG.fallback;
 		const sys = c.system == null ? 0xFF : (typeof c.system === "number" ? c.system : c.system.number) - 1;
 		set(key, encodeTag({ kind: c.kind, system: sys & 0xFF, check: nameCheck(c.name), flags, fbChan: fb.chan, fbCheck: fb.check, params }));
+	}
+
+	// Keyword Watch: one small record per channel. The name check prevents a setting following a deleted or
+	// renumbered channel onto an unrelated channel at the same number. A matching old-name record is removed.
+	const watched = new Map();
+	for (const c of m.channels) if (c.number && c.keywordWatch) watched.set(KEYWORD_WATCH_BASE + c.number - 1, c);
+	const channelNames = new Map(m.channels.filter((c) => c.number).map((c) => [c.number, c.name]));
+	let oldNames = null;
+	for (const e of out.filter((x) => inFamily(x.key, KEYWORD_WATCH_BASE, KEYWORD_WATCH_LIMIT))) {
+		if (watched.has(e.key)) continue;
+		const n = e.key - KEYWORD_WATCH_BASE + 1;
+		const check = e.value.length === 3 ? u16(e.value, 1) : -1;
+		oldNames ??= baseNames();
+		if (!channelNames.has(n) || check === nameCheck(channelNames.get(n)) ||
+			(oldNames.has(n) && check === nameCheck(oldNames.get(n)))) del(e.key);
+	}
+	for (const [key, c] of watched) {
+		const check = nameCheck(c.name);
+		set(key, Uint8Array.of(1, check & 0xFF, check >> 8));
 	}
 
 	// The kinds' radio-wide records: written when a field changed; none when the module says so
