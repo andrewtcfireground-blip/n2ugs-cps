@@ -220,6 +220,8 @@ key range: one key per instance, record n at base + n. The range is assigned her
 format) in the same change that first writes it. Each instance is then an ordinary key: absent, present, grown and
 kept by the rules in 4, and a reader walks the range (`codeplug_kv_next`, 5) rather than looking up each key.
 
+The Keyword Watch per-channel flag is a family at `0x0B00-0x0EFF`: key `0x0B00 + channel - 1` holds a three-byte record (u8 enabled, u16 channel-name check). Only enabled channels need a record; absent means off. The name check prevents a setting from applying to a different channel after a channel number is reused.
+
 A list that belongs to a radio's controls is a family too: the keypad buttons, one key per button, each value the
 button's action. Ranges are assigned in blocks of 256 from 0x0100 up (0x0100-0x01FF the first), so a family can grow
 to its block and no further without a new row. A list that may outgrow a block is split into two families by the
