@@ -264,7 +264,7 @@ export function newChannel(fields = {}) {
 		txTone: "", bw: 12.5, rxOnly: false, allSkip: false, zoneSkip: false, vox: false, squelch: 0, colorCode: 1,
 		timeslot: 1, contact: null, rxList: null, aprs: null, dmrId: 0, noBeep: false, noEco: false, dmo: false,
 		roam: false, aliasTs1: 0, aliasTs2: 0, useLocation: false, lat: 0, lon: 0, sfr: false, sfrA: 0, sfrB: 0,
-		toneBurst: false, acceptBadCrc: false, aniType: 0, aniSend: 0, aniDecode: false, aniId: 0, kind: 0, ...fields,
+		toneBurst: false, acceptBadCrc: false, keywordWatch: false, aniType: 0, aniSend: 0, aniDecode: false, aniId: 0, kind: 0, ...fields,
 	};
 }
 
