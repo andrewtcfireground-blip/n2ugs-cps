@@ -312,6 +312,9 @@ typedef struct {
 
 typedef struct {
 	radio_view_t view;
+#if CONFIG_KEYWORD_WATCH
+	bool keyword_watch_enabled; // the selected stored FM channel's per-channel setting; no audio hook unless enabled
+#endif
 #if CONFIG_MONITOR_SCAN
 	struct mc_session monitor_session;
 	channel_t monitor_saved_ch;
