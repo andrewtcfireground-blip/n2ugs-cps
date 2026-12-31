@@ -1561,9 +1561,6 @@ static void set_channel(radio_sm_t *sm, uint16_t pos, const channel_t *ch)
 	sm->view.mdc.name[0] = sm->view.mdc.last_name[0] = '\0';
 #endif
 	load_channel(sm, ch);
-#if CONFIG_KEYWORD_WATCH
-	sm->keyword_watch_enabled = keyword_watch_channel(sm->view.channel_number, &sm->view.ch);
-#endif
 #if CONFIG_DMR_TRUNK
 	if (kept) {
 		sm->view.ch.rx_hz = rx_hz;	// as t3_retune left them
@@ -1577,6 +1574,10 @@ static void set_channel(radio_sm_t *sm, uint16_t pos, const channel_t *ch)
 		sm->view.ch.rx_only = true;	// a system that can't be used: the tag's transmit bit keys nothing on the
 						// record's frequencies
 	}
+#endif
+#if CONFIG_KEYWORD_WATCH
+	// Check after trunking has finalized the active mode: only a selected FM channel may watch.
+	sm->keyword_watch_enabled = keyword_watch_channel(sm->view.channel_number, &sm->view.ch);
 #endif
 }
 
