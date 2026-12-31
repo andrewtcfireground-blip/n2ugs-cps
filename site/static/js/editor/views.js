@@ -440,6 +440,7 @@ export function channelForm(m, t, { features = null } = {}) {
 			...[...Array(21).keys()].map((n) => [n + 1, String(n + 1)])])),
 		fm({ type: "note", key: "squelchOpen", text: (value, w) => w.squelch === SQUELCH_OPEN ? t("editor.squelch.open_help") : "" }),
 		fm(chk("vox", "editor.col.vox")),
+		fm(chk("keywordWatch", "editor.col.keyword_watch")),
 		fm(chk("toneBurst", "editor.col.tone_burst")),
 		// the signaling ID the channel sends (MDC-1200 PTT ID); when and which ID once a type is chosen
 		fm(sel("aniType", "editor.col.ani_type", () => [[0, t("editor.ani.none")], [1, "MDC-1200"]])),
