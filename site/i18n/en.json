@@ -1614,6 +1614,7 @@
  "editor.col.aprs_freq": "TX MHz",
  "editor.col.tot": "TX Timeout (s)",
  "editor.col.squelch": "Squelch",
+ "editor.col.keyword_watch": "Keyword Watch",
  "editor.col.vox": "VOX Allowed",
  "editor.col.tone_burst": "1750 Hz Tone Burst",
  "editor.col.t3_crc_recheck": "Recheck Tier III RX CRC",
