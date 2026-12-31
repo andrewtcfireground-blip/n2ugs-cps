@@ -376,6 +376,10 @@
 #ifndef CONFIG_APRS_IGATE
 #define CONFIG_APRS_IGATE		(CONFIG_APRS_RX && CONFIG_HOSTLINK)
 #endif
+// Keyword Watch (receive-only FM audio analysis; platform/hrc7000/fm_rx_audio.c)
+#ifndef CONFIG_KEYWORD_WATCH
+#define CONFIG_KEYWORD_WATCH		0
+#endif
 // P25 Phase 1 conventional (core/p25): the one switch. Derived from it (config/features.mk, never set by hand): AIR the
 // air interface (core/air, docs/spec/air-interface.md: the framer for digital modes the core frames itself and the
 // board's provider behind board.air), IMBE the full-rate voice decoder, MBE the MBE core it sits on (core/mbe).
