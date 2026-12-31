@@ -17,6 +17,9 @@
 #include "dtmf/dtmf_cfg.h"
 #include "codeplug/codeplug_modes.h"	// channel kinds (docs/spec/channel-modes.md): parked channels, in every build
 #include "codeplug/codeplug_tag.h"	// CODEPLUG_SYSTEM_NONE
+#if CONFIG_KEYWORD_WATCH
+#include "codeplug/codeplug_kv.h"	// per-channel Keyword Watch settings
+#endif
 #include "codeplug/id_ranges.h"	// N2UGS: ID ranges
 #include "storage/storage.h"	// storage_map, storage_lock (the ID ranges area)
 #if CONFIG_ZONE_WRITE
@@ -1504,6 +1507,39 @@ static void load_channel(radio_sm_t *sm, const channel_t *ch)
 	apply_tot(sm);
 }
 
+#if CONFIG_KEYWORD_WATCH
+// The CPS name check (modebytes.js): FNV-1a over the 16 stored Latin-1 name bytes, with
+// bytes after the first NUL / 0xFF treated as zero. The check prevents a reused channel
+// number from inheriting another channel's Keyword Watch setting.
+static uint16_t keyword_watch_name_check(const char *name)
+{
+	uint32_t h = 0x811C9DC5u;
+	bool end = false;
+	for (uint8_t i = 0; i < CODEPLUG_NAME_LEN; i++) {
+		uint8_t b = (uint8_t)name[i];
+		if (end || b == 0u || b == 0xFFu) {
+			end = true;
+			b = 0u;
+		}
+		h = (h ^ b) * 0x01000193u;
+	}
+	return (uint16_t)(h ^ (h >> 16));
+}
+
+// Absent, malformed, or stale records are OFF. Only a stored FM channel can enable it.
+static bool keyword_watch_channel(uint16_t number, const channel_t *ch)
+{
+	uint8_t v[3];
+	if (number == 0u || ch->mode != RADIO_MODE_FM ||
+	    codeplug_kv_get((uint16_t)(CODEPLUG_KEY_KEYWORD_WATCH + number - 1u), v, sizeof(v)) != 3 ||
+	    v[0] != 1u) {
+		return false;
+	}
+	uint16_t check = (uint16_t)(v[1] | ((uint16_t)v[2] << 8));
+	return check == keyword_watch_name_check(ch->name);
+}
+#endif
+
 // A channel change
 static void set_channel(radio_sm_t *sm, uint16_t pos, const channel_t *ch)
 {
@@ -1525,6 +1561,9 @@ static void set_channel(radio_sm_t *sm, uint16_t pos, const channel_t *ch)
 	sm->view.mdc.name[0] = sm->view.mdc.last_name[0] = '\0';
 #endif
 	load_channel(sm, ch);
+#if CONFIG_KEYWORD_WATCH
+	sm->keyword_watch_enabled = keyword_watch_channel(sm->view.channel_number, &sm->view.ch);
+#endif
 #if CONFIG_DMR_TRUNK
 	if (kept) {
 		sm->view.ch.rx_hz = rx_hz;	// as t3_retune left them
@@ -1598,6 +1637,9 @@ static void load_vfo(radio_sm_t *sm)
 #endif
 	sm->activity_reset = true;
 	sm->view.ch = sm->vfo_ch;
+#if CONFIG_KEYWORD_WATCH
+	sm->keyword_watch_enabled = false; // a VFO is not a stored channel
+#endif
 	sm->view.vfo = true;
 #if RADIO_MDC_RX
 	sm->view.mdc.source = sm->view.mdc.last_source = 0;	// as set_channel
